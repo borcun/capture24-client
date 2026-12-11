@@ -1,0 +1,38 @@
+* Adaptive Edge AI with Hierarchical Model Verification on a CoAP-Based IoT Gateway
+** CAPTURE-24 Dataset
+- _*Dataset address*_: https://ora.ox.ac.uk/objects/uuid:99d7c092-d865-4a19-b096-cc16440cd001
+- 151 attendences (99 women, 52 men, greater than 18 years-old, 4 groups - 18-29, 30-37, 38-52, 53+)
+- During 24 hours daily, totally 3883 hours raw data, labelled 2562 hours data
+- Sensor is Axivity AX3 3-axis accelerometer, 100 hz sampling rate, $\pm 8g$ dynamic range
+- Data Format:
+  - Time field in msec
+  - X, Y, Z in g raw data
+  - Annotation
+  
+** Server
+** Client
+*** Planning
+**** Phase 0
+- create execution environment via installing libraries, directory hieararch, and CMake file system
+**** Phase I
+- sensor data generation GUI (spline.h) [DONE]
+- sensor data transmitting over CoAP (libcoap) [DONE]
+- sensor data receiving over CoAP
+- add noise onto sensor data generated [DONE]
+**** Phase II
+- cleaning noise on server-side with help of a few algorithms
+  - Kalman, Adaptive low-pass, Savitzky-Golay
+  - Band-pass (or high-pass)
+**** Phase III
+- add GUI on client side to visualize data generated & transmitted [DONE]
+- add GUI on server side to visualize data received
+- add TLS to CoAP communication
+
+*** Create Plot of Input Parameters
+gnuplot -p -e "set terminal qt size 1600,1200 enhanced font 'Arial,12'; set datafile separator ','; set grid xtics ytics ztics mxtics mytics mztics; set mxtics 5; set mytics 5; set mztics 5; set format x '%.3f'; set format y '%.3f'; set format z '%.3f'; set xlabel 'X (m)'; set ylabel 'Y (m)'; set zlabel 'Z (m)'; splot 'spline1.csv' skip 1 using 2:3:4 with lines lw 1.2 lc rgb '#0072B2' title '3D Spline', 'knots1.csv' skip 1 using 2:3:4 with points pt 7 ps 1.2 lc rgb 'red' title 'Waypoints'"
+
+*** Execute CoAP Server
+coap-server-notls -v 7
+
+*** Listen UDP
+sudo tcpdump -i lo -n udp port 9000
