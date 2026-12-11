@@ -57,7 +57,7 @@ namespace {
    }
 } // namespace
 
-TelemetryVisualizer::ScrollingRingBuffer::ScrollingRingBuffer(int capacity)
+ClientVisualizer::ScrollingRingBuffer::ScrollingRingBuffer(int capacity)
    : max_size(capacity),
      offset(0),
      count(0),
@@ -66,7 +66,7 @@ TelemetryVisualizer::ScrollingRingBuffer::ScrollingRingBuffer(int capacity)
      y(capacity, 0.0),
      z(capacity, 0.0) {}
 
-void TelemetryVisualizer::ScrollingRingBuffer::addPoint(double timestamp, double ax, double ay, double az) {
+void ClientVisualizer::ScrollingRingBuffer::addPoint(double timestamp, double ax, double ay, double az) {
    if (count < max_size) {
       t[count] = timestamp;
       x[count] = ax;
@@ -82,12 +82,12 @@ void TelemetryVisualizer::ScrollingRingBuffer::addPoint(double timestamp, double
    }
 }
 
-void TelemetryVisualizer::ScrollingRingBuffer::clear() {
+void ClientVisualizer::ScrollingRingBuffer::clear() {
    offset = 0;
    count = 0;
 }
 
-TelemetryVisualizer::TelemetryVisualizer(int width, int height, const std::string &title,
+ClientVisualizer::ClientVisualizer(int width, int height, const std::string &title,
                                          int window_samples, double window_seconds)
    : m_width(width),
      m_height(height),
@@ -119,11 +119,11 @@ TelemetryVisualizer::TelemetryVisualizer(int width, int height, const std::strin
    }
 }
 
-TelemetryVisualizer::~TelemetryVisualizer() {
+ClientVisualizer::~ClientVisualizer() {
    shutdown();
 }
 
-bool TelemetryVisualizer::init() {
+bool ClientVisualizer::init() {
    glfwSetErrorCallback([](int error, const char *description) {
       std::cerr << "GLFW Error (" << error << "): " << description << std::endl;
    });
@@ -165,7 +165,7 @@ bool TelemetryVisualizer::init() {
    return true;
 }
 
-void TelemetryVisualizer::shutdown() {
+void ClientVisualizer::shutdown() {
    if (!m_initialized) {
       return;
    }
@@ -183,7 +183,7 @@ void TelemetryVisualizer::shutdown() {
    m_initialized = false;
 }
 
-void TelemetryVisualizer::pushSample(double t, double x, double y, double z, const std::string &annotation) {
+void ClientVisualizer::pushSample(double t, double x, double y, double z, const std::string &annotation) {
    {
       std::lock_guard<std::mutex> lock(m_mtx);
       m_ring.addPoint(t, x, y, z);
@@ -193,7 +193,7 @@ void TelemetryVisualizer::pushSample(double t, double x, double y, double z, con
    m_samples_sent.fetch_add(1);
 }
 
-void TelemetryVisualizer::resetSamples() {
+void ClientVisualizer::resetSamples() {
    {
       std::lock_guard<std::mutex> lock(m_mtx);
       m_ring.clear();
@@ -205,11 +205,11 @@ void TelemetryVisualizer::resetSamples() {
    m_seek_bytes_requested.store(0);
 }
 
-void TelemetryVisualizer::setStreamFinished(bool finished) {
+void ClientVisualizer::setStreamFinished(bool finished) {
    m_stream_finished.store(finished);
 }
 
-void TelemetryVisualizer::setConnected(bool connected, const std::string &error_msg) {
+void ClientVisualizer::setConnected(bool connected, const std::string &error_msg) {
    m_connected.store(connected);
    if (!connected) {
       m_connect_requested.store(false);
@@ -218,39 +218,39 @@ void TelemetryVisualizer::setConnected(bool connected, const std::string &error_
    m_conn_error = error_msg;
 }
 
-void TelemetryVisualizer::setActiveFile(const std::string &filepath) {
+void ClientVisualizer::setActiveFile(const std::string &filepath) {
    std::lock_guard<std::mutex> lock(m_mtx);
    m_active_file = filepath;
 }
 
-void TelemetryVisualizer::requestOpenFile(const std::string &filepath) {
+void ClientVisualizer::requestOpenFile(const std::string &filepath) {
    std::lock_guard<std::mutex> lock(m_mtx);
    m_pending_file = filepath;
    m_has_pending_file = true;
 }
 
-bool TelemetryVisualizer::isStopRequested() const {
+bool ClientVisualizer::isStopRequested() const {
    return m_stop_requested.load();
 }
 
-bool TelemetryVisualizer::isPaused() const {
+bool ClientVisualizer::isPaused() const {
    return m_paused.load();
 }
 
-bool TelemetryVisualizer::isConnectRequested() const {
+bool ClientVisualizer::isConnectRequested() const {
    return m_connect_requested.load();
 }
 
-EndpointConfig TelemetryVisualizer::getEndpointConfig() const {
+EndpointConfig ClientVisualizer::getEndpointConfig() const {
    std::lock_guard<std::mutex> lock(m_mtx);
    return m_active_endpoint;
 }
 
-long TelemetryVisualizer::consumeSeekBytesRequest() {
+long ClientVisualizer::consumeSeekBytesRequest() {
    return m_seek_bytes_requested.exchange(0);
 }
 
-bool TelemetryVisualizer::consumeSelectedFile(std::string &out_path) {
+bool ClientVisualizer::consumeSelectedFile(std::string &out_path) {
    std::lock_guard<std::mutex> lock(m_mtx);
    if (!m_has_pending_file) {
       return false;
@@ -260,7 +260,7 @@ bool TelemetryVisualizer::consumeSelectedFile(std::string &out_path) {
    return true;
 }
 
-void TelemetryVisualizer::refreshDirectory(const std::string &dir_path) {
+void ClientVisualizer::refreshDirectory(const std::string &dir_path) {
    DIR *dir = opendir(dir_path.c_str());
    if (dir == nullptr) {
       return;
@@ -305,7 +305,7 @@ void TelemetryVisualizer::refreshDirectory(const std::string &dir_path) {
    m_selected_entry_idx = -1;
 }
 
-void TelemetryVisualizer::renderEndpointBar() {
+void ClientVisualizer::renderEndpointBar() {
    bool conn_req = m_connect_requested.load();
    bool is_conn = m_connected.load();
 
@@ -370,7 +370,7 @@ void TelemetryVisualizer::renderEndpointBar() {
    }
 }
 
-void TelemetryVisualizer::renderFileBrowserModal() {
+void ClientVisualizer::renderFileBrowserModal() {
    if (m_open_browser_popup) {
       ImGui::OpenPopup("Select CAPTURE-24 CSV");
       m_open_browser_popup = false;
@@ -444,7 +444,7 @@ void TelemetryVisualizer::renderFileBrowserModal() {
    }
 }
 
-void TelemetryVisualizer::renderStatusBanner() {
+void ClientVisualizer::renderStatusBanner() {
    std::string annotation;
    {
       std::lock_guard<std::mutex> lock(m_mtx);
@@ -462,7 +462,7 @@ void TelemetryVisualizer::renderStatusBanner() {
    ImGui::SetWindowFontScale(1.0f);
 }
 
-void TelemetryVisualizer::syncPlotBuffers() {
+void ClientVisualizer::syncPlotBuffers() {
    {
       std::lock_guard<std::mutex> lock(m_mtx);
       m_local_ring = m_ring;
@@ -482,7 +482,7 @@ void TelemetryVisualizer::syncPlotBuffers() {
    }
 }
 
-void TelemetryVisualizer::renderFrame() {
+void ClientVisualizer::renderFrame() {
    ImGui_ImplOpenGL3_NewFrame();
    ImGui_ImplGlfw_NewFrame();
    ImGui::NewFrame();
@@ -491,7 +491,7 @@ void TelemetryVisualizer::renderFrame() {
    ImGui::SetNextWindowSize(ImVec2(static_cast<float>(m_width - 20), static_cast<float>(m_height - 20)),
                             ImGuiCond_FirstUseEver);
 
-   ImGui::Begin("CAPTURE-24 CoAP Telemetry");
+   ImGui::Begin("CAPTURE-24 CoAP Client");
 
    renderEndpointBar();
    ImGui::Separator();
@@ -576,7 +576,7 @@ void TelemetryVisualizer::renderFrame() {
    glfwSwapBuffers(m_window);
 }
 
-void TelemetryVisualizer::run() {
+void ClientVisualizer::run() {
    if (!m_initialized) {
       return;
    }

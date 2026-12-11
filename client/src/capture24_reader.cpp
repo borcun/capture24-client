@@ -1,11 +1,8 @@
+#include <cstring>
 #include "capture24_reader.h"
 
 Capture24Reader::Capture24Reader(void) {
    m_file = nullptr;
-}
-
-Capture24Reader::Capture24Reader(const Capture24Reader &other) {
-   // do nothing
 }
 
 Capture24Reader::~Capture24Reader() {
@@ -50,13 +47,9 @@ bool Capture24Reader::seekBytes(long byte_offset) {
       return false;
    }
 
-   // Discard partial line where fseek landed so next() starts at a clean row
+   // discard partial line where fseek landed so next() starts at a clean row
    char discard[CAPTURE24_MAX_SINGLE_LINE_LEN];
-   return (fgets(discard, sizeof(discard), m_file) != nullptr);
-}
-
-Capture24Reader &Capture24Reader::operator=(const Capture24Reader &other) {
-   return *this;
+   return nullptr != fgets(discard, sizeof(discard), m_file);
 }
 
 bool Capture24Reader::next(Point &point) {
@@ -72,10 +65,10 @@ bool Capture24Reader::next(Point &point, std::string &annotation) {
    char line[CAPTURE24_MAX_SINGLE_LINE_LEN];
 
    if (fgets(line, sizeof(line), m_file) == nullptr) {
-      return false; // EOF
+      return false; // end of file
    }
 
-   // ignore timestamp
+   // ignore timestamp, it's not important for project
    char *comma = std::strchr(line, ',');
    if (comma == nullptr) { return false; }
 
@@ -87,19 +80,18 @@ bool Capture24Reader::next(Point &point, std::string &annotation) {
    if (end_ptr == cursor || *end_ptr != ',') { return false; }
   
    cursor = end_ptr + 1;
-
    // 3. Y (g)
    point.y = std::strtod(cursor, &end_ptr);
    if (end_ptr == cursor || *end_ptr != ',') { return false; }
   
    cursor = end_ptr + 1;
-
    // 4. Z (g)
    point.z = std::strtod(cursor, &end_ptr);
    if (end_ptr == cursor) { return false; }
 
    // 5. Optional annotation column (after 4th comma)
    annotation.clear();
+   
    if (*end_ptr == ',') {
       const char *ann_start = end_ptr + 1;
       size_t len = std::strcspn(ann_start, "\r\n");
@@ -108,6 +100,7 @@ bool Capture24Reader::next(Point &point, std::string &annotation) {
          ++ann_start;
          --len;
       }
+      
       while (len > 0U && (ann_start[len - 1U] == '"' || ann_start[len - 1U] == ' ')) {
          --len;
       }

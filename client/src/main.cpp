@@ -8,7 +8,7 @@
 #include "coap_client.h"
 #include "client_visualizer.h"
 
-void streamWorker(TelemetryVisualizer &ui, long initial_seek_bytes) {
+void streamWorker(ClientVisualizer &ui, long initial_seek_bytes) {
   Capture24Reader reader;
   std::unique_ptr<CoapClient> client;
   Point point {};
@@ -23,7 +23,7 @@ void streamWorker(TelemetryVisualizer &ui, long initial_seek_bytes) {
     bool want_connected = ui.isConnectRequested();
     if (want_connected && !client) {
       EndpointConfig cfg = ui.getEndpointConfig();
-      std::unique_ptr<CoapClient> next_client(new CoapClient(cfg.resource, true));
+      std::unique_ptr<CoapClient> next_client(new CoapClient(cfg.resource, false));
       if (next_client->connect(cfg.ip, static_cast<uint16_t>(cfg.port))) {
         client = std::move(next_client);
         ui.setConnected(true);
@@ -122,7 +122,8 @@ void streamWorker(TelemetryVisualizer &ui, long initial_seek_bytes) {
 }
 
 int main(int argc, char **argv) {
-  TelemetryVisualizer ui(1280, 720, "CAPTURE-24 Live CoAP Stream");
+  ClientVisualizer ui(1280, 720, "CAPTURE-24 Live CoAP Stream");
+  
   if (!ui.init()) {
     return -1;
   }
