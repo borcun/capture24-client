@@ -12,8 +12,6 @@ find_package(Threads REQUIRED)
 set(imgui_SOURCE_DIR ../common/ext/imgui)
 set(implot_SOURCE_DIR ../common/ext/implot)
 
-option(ENABLE_CUSTOM_SPLINE "Enable custom spline" OFF)
-
 add_executable(${PROJECT_NAME}
   ${imgui_SOURCE_DIR}/imgui.cpp
   ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -29,14 +27,9 @@ add_executable(${PROJECT_NAME}
   src/main.cpp
 )
 
-if(ENABLE_CUSTOM_SPLINE)
-  add_subdirectory(test)
-endif()
-
 target_include_directories(${PROJECT_NAME} PUBLIC
   inc/
   ../common/inc
-  ../common/ext/spline/src
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
   ${implot_SOURCE_DIR}
