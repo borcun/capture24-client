@@ -1,0 +1,144 @@
+#+TITLE: Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP
+#+SUBTITLE: CMP764: Next Generation IoT Applications --- Fall 2026 Application Project
+#+AUTHOR: Burak Orcun Ozkablan & Salih Kizilisik
+#+DATE: December 2026
+#+STARTUP: beamer
+#+LaTeX_CLASS: beamer
+#+LaTeX_CLASS_OPTIONS: [aspectratio=169,11pt]
+#+BEAMER_THEME: Madrid
+#+BEAMER_COLOR_THEME: seahorse
+#+OPTIONS: H:3 toc:t num:t ^:nil
+#+LaTeX_HEADER: \usepackage{amsmath}
+#+LaTeX_HEADER: \usepackage{graphicx}
+
+* 1. Problem Definition & Objectives
+
+** Background & Problem Statement
+*** IoT in Healthcare: Wearables and Remote Monitoring
+- Tracking daily movement with wrist sensors helps monitor health in real life without relying on written diaries.
+- *Main Engineering Challenges:*
+  - *High Network Overhead:* Standard HTTP and TCP protocols use too much bandwidth and battery power for small wearable devices.
+  - *Signal Noise:* Raw wrist acceleration data includes high-frequency sensor noise and sudden spikes that hide real body movement.
+  - *Testing Difficulty:* Live human experiments are expensive and hard to repeat under the same network conditions.
+
+** Project Scope & Goals
+*** Application Project Objectives (CMP764)
+1. *Real-Time Sensor Replay:* Stream 100 Hz CAPTURE-24 recordings (~P040.csv~) with exact 10 ms timing and fast file seeking.
+2. *Compact Network Packets:* Pack 3-axis acceleration samples into a fixed 36-byte binary message over CoAP ~PUT~.
+3. *Live Edge Filtering:* Clean incoming signals on the server using a 2nd-order Butterworth low-pass filter (~1.0 Hz~ to ~45.0 Hz~ cutoff).
+4. *Live Monitoring & Forwarding:* Display raw and filtered signals in real time (60 FPS) and forward clean data over UDP without blocking.
+
+* 2. Technical Background & Core Concepts
+
+** Key Concepts Behind Our Design
+*** Four Core Building Blocks
+- *Free-Living Accelerometry (CAPTURE-24):* Uses real daily-life wrist recordings (100 Hz) instead of short, scripted lab exercises.
+- *Low-Pass Signal Filtering:* Removes high-frequency noise from raw accelerometer data before sending it to downstream AI models.
+- *Constrained Application Protocol (CoAP):* Runs over UDP with a compact 4-byte binary header, offering REST-style ~PUT~ requests without TCP overhead.
+- *Trace-Driven Simulation:* Replays recorded sensor files over a real network so we can safely test timing, packet loss, and filter settings.
+
+* 3. Requirements & System Architecture
+
+** Host-Target System Architecture
+*** Overall Deployment Topology (~Host PC~ $\leftrightarrow$ ~Raspberry Pi~)
+#+begin_center
+\includegraphics[width=0.52\textwidth,height=0.68\textheight,keepaspectratio]{system_architecture.png}
+#+end_center
+
+** Simulation & Adaptive AI Architecture
+*** Component Interaction & Data Flow
+#+begin_center
+\includegraphics[width=0.55\textwidth,height=0.68\textheight,keepaspectratio]{client_architecture.png}
+#+end_center
+
+** Modular C++11 Repository Structure
+*** Three-Tier Implementation (~CMake~)
+- *~iot-telemetry-common~ (Shared Library):*
+  - ~spline_type.h~ and ~spline_sample_codec.cpp~: 36-byte big-endian wire encoder and decoder.
+- *~iot-telemetry-client~ (Host Simulation Component):*
+  - ~Capture24Reader~, ~CoapClient~, and ~ClientVisualizer~ (~GLFW~ + ~OpenGL3~ + ~Dear ImGui~ + ~ImPlot~).
+- *~iot-telemetry-server~ (Target Gateway Component):*
+  - ~CoapServer~, ~BiquadLowPass3D~, ~UDPForwarder~, and ~ServerVisualizer~.
+
+* 4. Implementation Details
+
+** Wire Protocol & Edge DSP Filter
+*** 36-Byte Big-Endian Packet Layout (~CAPTURE24_WIRE_SIZE = 36~ B)
+| Offset | Size | Field | Description |
+|--------+------+-------+-------------|
+| ~0..1~ | 2 B | ~COAP_MAGIC~ | ~0x41~ (~'A'~), ~0x35~ (~'5'~) packet header signature |
+| ~2~ | 1 B | ~VERSION~ | ~0x01~ protocol version |
+| ~3~ | 1 B | ~flags~ | ~0x00~ (~FLAG_NONE~) or ~0x01~ (~FLAG_END_OF_STREAM~) |
+| ~4..35~ | 32 B | ~t, x, y, z~ | Four IEEE-754 ~double~ values in Big-Endian |
+
+*** 2nd-Order Butterworth Low-Pass Filter (~BiquadLowPass3D~)
+- Runs at $f_s = 100\text{ Hz}$ ($Q = 0.7071$) with a live cutoff slider from ~1.0 Hz~ to ~45.0 Hz~ (default ~15.0 Hz~):
+  \begin{align*}
+  y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \quad z_2[n] = b_2 x[n] - a_2 y[n]
+  \end{align*}
+- Seeds $(z_1, z_2)$ with the first sample $(x_0, y_0, z_0)$ to prevent startup ringing.
+
+** Concurrency & Non-Blocking UDP Egress
+*** Thread Separation & Synchronization
+- *Main Thread:* Runs GLFW window events, ImGui controls, and ImPlot rendering at 60 FPS.
+- *Worker Thread:* Executes ~libcoap~ I/O (~coap_io_process~ with 10 ms timeout) and Butterworth filtering.
+- *Safe Data Sharing:* Uses ~std::atomic~ flags for runtime controls (~m_cutoff_hz~, ~m_paused~, ~m_filter_enabled~) and scoped ~std::mutex~ locks for 1,000-sample plot ring buffers.
+
+*** Zero-Stall Downstream Forwarding (~UDPForwarder~)
+- Calls ~connect()~ once on the egress UDP socket (~127.0.0.1:9000~) and sends 36-byte frames using ~MSG_DONTWAIT~ so downstream AI consumers never block packet reception.
+
+* 5. Dataset & Live System Demonstration
+
+** Dataset Structure: CAPTURE-24 (~P040.csv~)
+*** Sample Records from Subject ~P040~ (~100 Hz~ / ~10 ms~ Steps)
+#+begin_center
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{dataset sample.png}
+#+end_center
+- Columns: ~time~ (10 ms intervals), ~x, y, z~ acceleration in $g$, and CPA ~annotation~ (~7030 sleeping;MET 0.95~).
+
+** Client Interface: Startup State
+*** ~CAPTURE-24 Live CoAP Stream~ (Initial Ready View)
+#+begin_center
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-ui.png}
+#+end_center
+- Configures target IP (~127.0.0.1~), port (~5683~), CoAP resource (~example_data~), and CSV file selection before streaming.
+
+** Client Interface: Active Streaming (~P040.csv~)
+*** Live 100 Hz Replay & Activity Tracking
+#+begin_center
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-in-op.png}
+#+end_center
+- Streams ~P040.csv~ (~4069~ packets / ~40.69 s~) with ~Pause~, ~+5 min~ / ~+30 min~ seek buttons, and live activity status (~kitchen activity~).
+
+** Server Interface: Startup State
+*** ~CAPTURE-24 CoAP Server Monitor~ (Listening Mode)
+#+begin_center
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-ui.png}
+#+end_center
+- Binds CoAP listener on ~0.0.0.0:5683~ (~[BOUND]~), opens UDP forwarder to ~127.0.0.1:9000~ (~[FORWARDING]~), and initializes the 15.0 Hz Butterworth filter (~[FILTER ACTIVE]~).
+
+** Server Interface: Active Filtering & Forwarding
+*** Raw vs. 2nd-Order Butterworth LPF (~15.0 Hz~ Cutoff)
+#+begin_center
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-in-op.png}
+#+end_center
+- Displays ~3086~ received packets in real time, comparing noisy ~Raw X/Y/Z~ traces against smoothed ~Filtered X/Y/Z~ curves while forwarding clean frames over UDP.
+
+* 6. Evaluation, Limitations & Deliverables
+
+** Experimental Evaluation & Metrics
+*** Quantitative Validation Results
+- *Pacing & Throughput:* Maintains steady ~10.0 ms~ (100 Hz) transmission intervals (~3.6 KB/s~ payload rate) using ~steady_clock::sleep_until~ and a 1 MiB CSV read buffer.
+- *Transport Comparison:* Evaluates Confirmable (~CON~, 50 ms ACK wait) vs. Non-Confirmable (~NON~) CoAP ~PUT~ delivery using compact 36-byte frames.
+- *Noise Reduction:* Smooths high-frequency wrist spikes (e.g., around $t = 25.1\text{ s}$ on the server plot) with zero startup transient spikes.
+- *Bounded Resource Usage:* Fixed memory allocation (1 MiB reader buffer + 1,000-sample dual ring buffers) suitable for Raspberry Pi edge gateways.
+
+** Limitations, Team Roles & Deliverables
+*** Trade-offs & Future Work
+- *Filter Phase Delay:* Causal real-time IIR filtering adds a small group delay compared to offline zero-phase filtering.
+- *Security & Multi-Sensor Scaling:* Future versions will enable ~libcoap~ DTLS encryption and add a ~sensor_id~ byte to support multiple concurrent subjects.
+
+*** Team Contributions & CMP764 Deliverables
+- *Burak Orcun Ozkablan (Simulation & Gateway Infrastructure):* Designed and implemented the complete C++11 pipeline across ~iot-telemetry-common~, ~iot-telemetry-client~, and ~iot-telemetry-server~ (CSV reader, 36-byte binary CoAP codec, ~libcoap~ networking, ~BiquadLowPass3D~ DSP filter, ~ImGui~/~ImPlot~ live dashboards, and non-blocking ~UDPForwarder~).
+- *Salih Kizilisik (AI Component):* Develops the downstream AI pipeline that receives filtered telemetry frames over UDP, executes local edge inference, and performs self-verification against an improved upper-tier model.
+- *Submission Package:* Final PDF report, C++11 source code, ~readme.org~ guide, ~P040.csv and others~ test instructions, and demo video (AI tools used only for slide formatting and text clarity).

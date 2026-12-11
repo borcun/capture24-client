@@ -1,0 +1,232 @@
+% Created 2026-12-11 Fri 15:56
+% Intended LaTeX compiler: pdflatex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{longtable}
+\usepackage{wrapfig}
+\usepackage{rotating}
+\usepackage[normalem]{ulem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{capt-of}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+\author{Burak Orcun Ozkablan \& Salih Kizilisik}
+\date{December 2026}
+\title{Real-Time Wrist IMU Telemetry \& Edge Filtering over CoAP}
+\subtitle{CMP764: Next Generation IoT Applications --- Fall 2026 Application Project}
+\hypersetup{
+ pdfauthor={Burak Orcun Ozkablan \& Salih Kizilisik},
+ pdftitle={Real-Time Wrist IMU Telemetry \& Edge Filtering over CoAP},
+ pdfkeywords={},
+ pdfsubject={},
+ pdfcreator={Emacs 30.1 (Org mode 9.7.11)}, 
+ pdflang={English}}
+\begin{document}
+
+\maketitle
+\begin{frame}{Outline}
+\tableofcontents
+\end{frame}
+
+\section{1. Problem Definition \& Objectives}
+\label{sec:org7d48967}
+
+\subsection{Background \& Problem Statement}
+\label{sec:org660aa21}
+\begin{frame}[label={sec:org8be353b}]{IoT in Healthcare: Wearables and Remote Monitoring}
+\begin{itemize}
+\item Tracking daily movement with wrist sensors helps monitor health in real life without relying on written diaries.
+\item \alert{Main Engineering Challenges:}
+\begin{itemize}
+\item \alert{High Network Overhead:} Standard HTTP and TCP protocols use too much bandwidth and battery power for small wearable devices.
+\item \alert{Signal Noise:} Raw wrist acceleration data includes high-frequency sensor noise and sudden spikes that hide real body movement.
+\item \alert{Testing Difficulty:} Live human experiments are expensive and hard to repeat under the same network conditions.
+\end{itemize}
+\end{itemize}
+\end{frame}
+\subsection{Project Scope \& Goals}
+\label{sec:org112436a}
+\begin{frame}[label={sec:orgfc7ea83},fragile]{Application Project Objectives (CMP764)}
+ \begin{enumerate}
+\item \alert{Real-Time Sensor Replay:} Stream 100 Hz CAPTURE-24 recordings (\texttt{P040.csv}) with exact 10 ms timing and fast file seeking.
+\item \alert{Compact Network Packets:} Pack 3-axis acceleration samples into a fixed 36-byte binary message over CoAP \texttt{PUT}.
+\item \alert{Live Edge Filtering:} Clean incoming signals on the server using a 2nd-order Butterworth low-pass filter (\texttt{1.0 Hz} to \texttt{45.0 Hz} cutoff).
+\item \alert{Live Monitoring \& Forwarding:} Display raw and filtered signals in real time (60 FPS) and forward clean data over UDP without blocking.
+\end{enumerate}
+\end{frame}
+\section{2. Technical Background \& Core Concepts}
+\label{sec:org767acbe}
+
+\subsection{Key Concepts Behind Our Design}
+\label{sec:org88e4037}
+\begin{frame}[label={sec:orge8f338f},fragile]{Four Core Building Blocks}
+ \begin{itemize}
+\item \alert{Free-Living Accelerometry (CAPTURE-24):} Uses real daily-life wrist recordings (100 Hz) instead of short, scripted lab exercises.
+\item \alert{Low-Pass Signal Filtering:} Removes high-frequency noise from raw accelerometer data before sending it to downstream AI models.
+\item \alert{Constrained Application Protocol (CoAP):} Runs over UDP with a compact 4-byte binary header, offering REST-style \texttt{PUT} requests without TCP overhead.
+\item \alert{Trace-Driven Simulation:} Replays recorded sensor files over a real network so we can safely test timing, packet loss, and filter settings.
+\end{itemize}
+\end{frame}
+\section{3. Requirements \& System Architecture}
+\label{sec:orgb4a0fe3}
+
+\subsection{Host-Target System Architecture}
+\label{sec:org27a1c4a}
+\begin{frame}[label={sec:orgd46f8b8},fragile]{Overall Deployment Topology (\texttt{Host PC} \(\leftrightarrow\) \texttt{Raspberry Pi})}
+ \begin{center}
+\includegraphics[width=0.52\textwidth,height=0.68\textheight,keepaspectratio]{system_architecture.png}
+\end{center}
+\end{frame}
+\subsection{Simulation \& Adaptive AI Architecture}
+\label{sec:orged69c45}
+\begin{frame}[label={sec:org6b2ced9}]{Component Interaction \& Data Flow}
+\begin{center}
+\includegraphics[width=0.55\textwidth,height=0.68\textheight,keepaspectratio]{client_architecture.png}
+\end{center}
+\end{frame}
+\subsection{Modular C++11 Repository Structure}
+\label{sec:orgcb937b0}
+\begin{frame}[label={sec:orgbf72d84},fragile]{Three-Tier Implementation (\texttt{CMake})}
+ \begin{itemize}
+\item \alert{\texttt{iot-telemetry-common} (Shared Library):}
+\begin{itemize}
+\item \texttt{spline\_type.h} and \texttt{spline\_sample\_codec.cpp}: 36-byte big-endian wire encoder and decoder.
+\end{itemize}
+\item \alert{\texttt{iot-telemetry-client} (Host Simulation Component):}
+\begin{itemize}
+\item \texttt{Capture24Reader}, \texttt{CoapClient}, and \texttt{ClientVisualizer} (\texttt{GLFW} + \texttt{OpenGL3} + \texttt{Dear ImGui} + \texttt{ImPlot}).
+\end{itemize}
+\item \alert{\texttt{iot-telemetry-server} (Target Gateway Component):}
+\begin{itemize}
+\item \texttt{CoapServer}, \texttt{BiquadLowPass3D}, \texttt{UDPForwarder}, and \texttt{ServerVisualizer}.
+\end{itemize}
+\end{itemize}
+\end{frame}
+\section{4. Implementation Details}
+\label{sec:org0dda101}
+
+\subsection{Wire Protocol \& Edge DSP Filter}
+\label{sec:org6dfbeb7}
+\begin{frame}[label={sec:orgbb19f0f},fragile]{36-Byte Big-Endian Packet Layout (\texttt{CAPTURE24\_WIRE\_SIZE = 36} B)}
+ \begin{center}
+\begin{tabular}{llll}
+Offset & Size & Field & Description\\
+\hline
+\texttt{0..1} & 2 B & \texttt{COAP\_MAGIC} & \texttt{0x41} (\texttt{'A'}), \texttt{0x35} (\texttt{'5'}) packet header signature\\
+\texttt{2} & 1 B & \texttt{VERSION} & \texttt{0x01} protocol version\\
+\texttt{3} & 1 B & \texttt{flags} & \texttt{0x00} (\texttt{FLAG\_NONE}) or \texttt{0x01} (\texttt{FLAG\_END\_OF\_STREAM})\\
+\texttt{4..35} & 32 B & \texttt{t, x, y, z} & Four IEEE-754 \texttt{double} values in Big-Endian\\
+\end{tabular}
+\end{center}
+\end{frame}
+\begin{frame}[label={sec:org0843a1f},fragile]{2nd-Order Butterworth Low-Pass Filter (\texttt{BiquadLowPass3D})}
+ \begin{itemize}
+\item Runs at \(f_s = 100\text{ Hz}\) (\(Q = 0.7071\)) with a live cutoff slider from \texttt{1.0 Hz} to \texttt{45.0 Hz} (default \texttt{15.0 Hz}):
+\begin{align*}
+y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \quad z_2[n] = b_2 x[n] - a_2 y[n]
+\end{align*}
+\item Seeds \((z_1, z_2)\) with the first sample \((x_0, y_0, z_0)\) to prevent startup ringing.
+\end{itemize}
+\end{frame}
+\subsection{Concurrency \& Non-Blocking UDP Egress}
+\label{sec:org61f56ee}
+\begin{frame}[label={sec:org5e41963},fragile]{Thread Separation \& Synchronization}
+ \begin{itemize}
+\item \alert{Main Thread:} Runs GLFW window events, ImGui controls, and ImPlot rendering at 60 FPS.
+\item \alert{Worker Thread:} Executes \texttt{libcoap} I/O (\texttt{coap\_io\_process} with 10 ms timeout) and Butterworth filtering.
+\item \alert{Safe Data Sharing:} Uses \texttt{std::atomic} flags for runtime controls (\texttt{m\_cutoff\_hz}, \texttt{m\_paused}, \texttt{m\_filter\_enabled}) and scoped \texttt{std::mutex} locks for 1,000-sample plot ring buffers.
+\end{itemize}
+\end{frame}
+\begin{frame}[label={sec:orgad4032a},fragile]{Zero-Stall Downstream Forwarding (\texttt{UDPForwarder})}
+ \begin{itemize}
+\item Calls \texttt{connect()} once on the egress UDP socket (\texttt{127.0.0.1:9000}) and sends 36-byte frames using \texttt{MSG\_DONTWAIT} so downstream AI consumers never block packet reception.
+\end{itemize}
+\end{frame}
+\section{5. Dataset \& Live System Demonstration}
+\label{sec:orgc3973d3}
+
+\subsection{Dataset Structure: CAPTURE-24 (\texttt{P040.csv})}
+\label{sec:orgbde4278}
+\begin{frame}[label={sec:org38b5a27},fragile]{Sample Records from Subject \texttt{P040} (\texttt{100 Hz} / \texttt{10 ms} Steps)}
+ \begin{center}
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{dataset sample.png}
+\end{center}
+\begin{itemize}
+\item Columns: \texttt{time} (10 ms intervals), \texttt{x, y, z} acceleration in \(g\), and CPA \texttt{annotation} (\texttt{7030 sleeping;MET 0.95}).
+\end{itemize}
+\end{frame}
+\subsection{Client Interface: Startup State}
+\label{sec:orgdffcc46}
+\begin{frame}[label={sec:org79f1a98},fragile]{\texttt{CAPTURE-24 Live CoAP Stream} (Initial Ready View)}
+ \begin{center}
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-ui.png}
+\end{center}
+\begin{itemize}
+\item Configures target IP (\texttt{127.0.0.1}), port (\texttt{5683}), CoAP resource (\texttt{example\_data}), and CSV file selection before streaming.
+\end{itemize}
+\end{frame}
+\subsection{Client Interface: Active Streaming (\texttt{P040.csv})}
+\label{sec:orgb91931b}
+\begin{frame}[label={sec:orgbc0d1dc},fragile]{Live 100 Hz Replay \& Activity Tracking}
+ \begin{center}
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-in-op.png}
+\end{center}
+\begin{itemize}
+\item Streams \texttt{P040.csv} (\texttt{4069} packets / \texttt{40.69 s}) with \texttt{Pause}, \texttt{+5 min} / \texttt{+30 min} seek buttons, and live activity status (\texttt{kitchen activity}).
+\end{itemize}
+\end{frame}
+\subsection{Server Interface: Startup State}
+\label{sec:orgce9cfbe}
+\begin{frame}[label={sec:org3f14241},fragile]{\texttt{CAPTURE-24 CoAP Server Monitor} (Listening Mode)}
+ \begin{center}
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-ui.png}
+\end{center}
+\begin{itemize}
+\item Binds CoAP listener on \texttt{0.0.0.0:5683} (\texttt{[BOUND]}), opens UDP forwarder to \texttt{127.0.0.1:9000} (\texttt{[FORWARDING]}), and initializes the 15.0 Hz Butterworth filter (\texttt{[FILTER ACTIVE]}).
+\end{itemize}
+\end{frame}
+\subsection{Server Interface: Active Filtering \& Forwarding}
+\label{sec:orgdb92950}
+\begin{frame}[label={sec:org33f928e},fragile]{Raw vs. 2nd-Order Butterworth LPF (\texttt{15.0 Hz} Cutoff)}
+ \begin{center}
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-in-op.png}
+\end{center}
+\begin{itemize}
+\item Displays \texttt{3086} received packets in real time, comparing noisy \texttt{Raw X/Y/Z} traces against smoothed \texttt{Filtered X/Y/Z} curves while forwarding clean frames over UDP.
+\end{itemize}
+\end{frame}
+\section{6. Evaluation, Limitations \& Deliverables}
+\label{sec:orga439b20}
+
+\subsection{Experimental Evaluation \& Metrics}
+\label{sec:org2469780}
+\begin{frame}[label={sec:orgdcfc1e3},fragile]{Quantitative Validation Results}
+ \begin{itemize}
+\item \alert{Pacing \& Throughput:} Maintains steady \texttt{10.0 ms} (100 Hz) transmission intervals (\texttt{3.6 KB/s} payload rate) using \texttt{steady\_clock::sleep\_until} and a 1 MiB CSV read buffer.
+\item \alert{Transport Comparison:} Evaluates Confirmable (\texttt{CON}, 50 ms ACK wait) vs. Non-Confirmable (\texttt{NON}) CoAP \texttt{PUT} delivery using compact 36-byte frames.
+\item \alert{Noise Reduction:} Smooths high-frequency wrist spikes (e.g., around \(t = 25.1\text{ s}\) on the server plot) with zero startup transient spikes.
+\item \alert{Bounded Resource Usage:} Fixed memory allocation (1 MiB reader buffer + 1,000-sample dual ring buffers) suitable for Raspberry Pi edge gateways.
+\end{itemize}
+\end{frame}
+\subsection{Limitations, Team Roles \& Deliverables}
+\label{sec:orgb76df37}
+\begin{frame}[label={sec:orgfc74f58},fragile]{Trade-offs \& Future Work}
+ \begin{itemize}
+\item \alert{Filter Phase Delay:} Causal real-time IIR filtering adds a small group delay compared to offline zero-phase filtering.
+\item \alert{Security \& Multi-Sensor Scaling:} Future versions will enable \texttt{libcoap} DTLS encryption and add a \texttt{sensor\_id} byte to support multiple concurrent subjects.
+\end{itemize}
+\end{frame}
+\begin{frame}[label={sec:orgd6b91f5},fragile]{Team Contributions \& CMP764 Deliverables}
+ \begin{itemize}
+\item \alert{Burak Orcun Ozkablan (Simulation \& Gateway Infrastructure):} Designed and implemented the complete C++11 pipeline across \texttt{iot-telemetry-common}, \texttt{iot-telemetry-client}, and \texttt{iot-telemetry-server} (CSV reader, 36-byte binary CoAP codec, \texttt{libcoap} networking, \texttt{BiquadLowPass3D} DSP filter, \texttt{ImGui\textasciitilde{}/\textasciitilde{}ImPlot} live dashboards, and non-blocking \texttt{UDPForwarder}).
+\item \alert{Salih Kizilisik (AI Component):} Develops the downstream AI pipeline that receives filtered telemetry frames over UDP, executes local edge inference, and performs self-verification against an improved upper-tier model.
+\item \alert{Submission Package:} Final PDF report, C++11 source code, \texttt{readme.org} guide, \texttt{P040.csv and others} test instructions, and demo video (AI tools used only for slide formatting and text clarity).
+\end{itemize}
+\end{frame}
+\end{document}
