@@ -24,7 +24,7 @@ add_executable(${PROJECT_NAME}
   ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
   ${implot_SOURCE_DIR}/implot.cpp
   ${implot_SOURCE_DIR}/implot_items.cpp
-  src/test_main.cpp
+  src/cd climain.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE

@@ -8,7 +8,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(ENABLE_CLIENT_TEST "Enable custom spline for client test" OFF)
 
 add_subdirectory(common)
-add_subdirectory(client/test)
 add_subdirectory(client)
 add_subdirectory(server)
 
