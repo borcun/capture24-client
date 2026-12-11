@@ -1,0 +1,29 @@
+cmake_minimum_required(VERSION 3.20)
+project(iot_client)
+
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_executable(${PROJECT_NAME}
+  src/spline_noise.cpp
+  src/spline_builder.cpp
+  src/coap_client.cpp
+  src/main.cpp
+)
+
+target_include_directories(${PROJECT_NAME} PUBLIC
+  inc/
+  ../common/inc
+  ../common/ext/spline/src
+)
+
+target_link_directories(${PROJECT_NAME} PUBLIC
+  /usr/lib/x86_64-linux-gnu/
+  ../common
+)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+  coap-3-notls
+  iot_common
+)  

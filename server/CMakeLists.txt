@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(iot_server)
+project(iot-telemetry-server)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,5 +47,5 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   OpenGL::GL
   Threads::Threads
   coap-3-notls
-  iot_common
+  iot-telemetry-common
 )  

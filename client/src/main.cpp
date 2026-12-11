@@ -6,7 +6,7 @@
 #include <thread>
 #include "capture24_reader.h"
 #include "coap_client.h"
-#include "telemetry_visualizer.h"
+#include "client_visualizer.h"
 
 void streamWorker(TelemetryVisualizer &ui, long initial_seek_bytes) {
   Capture24Reader reader;

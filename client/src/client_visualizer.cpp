@@ -1,15 +1,12 @@
-#include "telemetry_visualizer.h"
-
+#include "client_visualizer.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
-
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
 #include <GLFW/glfw3.h>
 #include "imgui.h"
 #include "imgui_impl_glfw.h"

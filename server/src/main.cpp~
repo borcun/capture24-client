@@ -1,0 +1,48 @@
+#include <iostream>
+#include <iomanip>
+#include <csignal>
+#include "coap_server.h"
+
+namespace {
+CoapServer *g_server = NULL;
+
+void handleSignal(int /*sig*/) {
+  if (g_server != NULL) {
+    g_server->stop();
+  }
+}
+
+void onSampleReceived(const Point &sample, uint8_t flags, void * /*user_ctx*/) {
+  // Pass `sample` directly into your stateful filter / classifier here
+  std::cout << std::fixed << std::setprecision(4)
+            << "t=" << sample.t
+            << " ax=" << sample.x
+            << " ay=" << sample.y
+            << " az=" << sample.z
+            << " flags=0x" << std::hex << static_cast<int>(flags) << std::dec
+            << std::endl;
+
+  if (flags & FLAG_END_OF_STREAM) {
+    std::cout << "--- End of stream received (resetting filters) ---" << std::endl;
+  }
+}
+} // namespace
+
+int main() {
+  CoapServer server("example_data");
+  g_server = &server;
+
+  std::signal(SIGINT, handleSignal);
+  std::signal(SIGTERM, handleSignal);
+
+  if (!server.bind("0.0.0.0", 5683)) {
+    std::cerr << "Failed to bind CoAP server on 0.0.0.0:5683" << std::endl;
+    return 1;
+  }
+
+  server.setSampleCallback(&onSampleReceived, NULL);
+  std::cout << "CoAP server listening on 0.0.0.0:5683/example_data..." << std::endl;
+
+  server.run();
+  return 0;
+}

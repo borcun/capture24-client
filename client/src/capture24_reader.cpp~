@@ -1,0 +1,104 @@
+#include "capture24_reader.h"
+
+Capture24Reader::Capture24Reader()
+  : m_file(NULL), m_io_buffer(NULL), m_first_timestamp_ms(-1.0)
+{}
+
+Capture24Reader::~Capture24Reader() {
+  close();
+}
+
+bool Capture24Reader::open(const std::string &filepath, size_t buffer_size = 1024 * 1024) {
+  close();
+  m_file = std::fopen(filepath.c_str(), "rb");
+  if (m_file == NULL) {
+    return false;
+  }
+
+  // Disk okumalarini hizlandirmak icin 1 MB I/O tamponu
+  m_io_buffer = new char[buffer_size];
+  std::setvbuf(m_file, m_io_buffer, _IOFBF, buffer_size);
+
+  // Ilk satirdaki CSV basligini ("Time,X,Y,Z,Annotation") atla
+  char header[512];
+  if (std::fgets(header, sizeof(header), m_file) == NULL) {
+    close();
+    return false;
+  }
+
+  m_first_timestamp_ms = -1.0;
+  return true;
+}
+
+void Capture24Reader::close() {
+  if (m_file != NULL) {
+    std::fclose(m_file);
+    m_file = NULL;
+  }
+  if (m_io_buffer != NULL) {
+    delete[] m_io_buffer;
+    m_io_buffer = NULL;
+  }
+}
+
+// Her cagrida dosyadan 1 satir okur; dosya bittiginde false doner
+bool Capture24Reader::nextSample(Point &out_point, std::string *out_annotation = NULL) {
+  if (m_file == NULL) {
+    return false;
+  }
+
+  char line[512];
+  if (std::fgets(line, sizeof(line), m_file) == NULL) {
+    return false; // EOF
+  }
+
+  char *cursor = line;
+  char *end_ptr = NULL;
+
+  // 1. Time (milisaniye) -> ilk ornege gore goreceli saniyeye cevir
+  double ts_ms = std::strtod(cursor, &end_ptr);
+  if (end_ptr == cursor || *end_ptr != ',') {
+    return false;
+  }
+  if (m_first_timestamp_ms < 0.0) {
+    m_first_timestamp_ms = ts_ms;
+  }
+  out_point.t = (ts_ms - m_first_timestamp_ms) * 0.001; // ms -> saniye
+  cursor = end_ptr + 1;
+
+  // 2. X (g)
+  out_point.x = std::strtod(cursor, &end_ptr);
+  if (end_ptr == cursor || *end_ptr != ',') {
+    return false;
+  }
+  cursor = end_ptr + 1;
+
+  // 3. Y (g)
+  out_point.y = std::strtod(cursor, &end_ptr);
+  if (end_ptr == cursor || *end_ptr != ',') {
+    return false;
+  }
+  cursor = end_ptr + 1;
+
+  // 4. Z (g)
+  out_point.z = std::strtod(cursor, &end_ptr);
+  if (end_ptr == cursor) {
+    return false;
+  }
+
+  // 5. Opsiyonel Annotation sutunu
+  if (out_annotation != NULL) {
+    if (*end_ptr == ',') {
+      ++end_ptr;
+      size_t len = std::strlen(end_ptr);
+      while (len > 0 && (end_ptr[len - 1] == '\n' || end_ptr[len - 1] == '\r')) {
+	--len;
+      }
+      out_annotation->assign(end_ptr, len);
+    } else {
+      out_annotation->clear();
+    }
+  }
+
+  return true;
+}

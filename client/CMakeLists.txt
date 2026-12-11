@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(iot_client)
+project(iot-telemetry-client)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,6 +12,8 @@ find_package(Threads REQUIRED)
 set(imgui_SOURCE_DIR ../common/ext/imgui)
 set(implot_SOURCE_DIR ../common/ext/implot)
 
+option(ENABLE_CUSTOM_SPLINE "Enable custom spline" OFF)
+
 add_executable(${PROJECT_NAME}
   ${imgui_SOURCE_DIR}/imgui.cpp
   ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -21,13 +23,15 @@ add_executable(${PROJECT_NAME}
   ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
   ${implot_SOURCE_DIR}/implot.cpp
   ${implot_SOURCE_DIR}/implot_items.cpp
-  src/spline_noise.cpp
-  src/spline_builder.cpp
   src/capture24_reader.cpp
   src/coap_client.cpp
-  src/telemetry_visualizer.cpp
+  src/client_visualizer.cpp
   src/main.cpp
 )
+
+if(ENABLE_CUSTOM_SPLINE)
+  add_subdirectory(test)
+endif()
 
 target_include_directories(${PROJECT_NAME} PUBLIC
   inc/
@@ -48,5 +52,5 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   OpenGL::GL
   Threads::Threads
   coap-3-notls
-  iot_common
+  iot-telemetry-common
 )  
