@@ -1,1 +1,0 @@
-# capture24-client
