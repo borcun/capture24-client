@@ -2,6 +2,8 @@
 
 #include "spline_type.h"
 #include "spline_noise.h"
+#define HAVE_SSTREAM
+#include "spline.h"
 
 class SplineBuilder {
    /// maximum sample size per spline

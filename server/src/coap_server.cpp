@@ -80,7 +80,6 @@ bool CoapServer::bind(const std::string &listen_ip, uint16_t port) {
   coap_resource_set_userdata(m_resource, this);
   coap_register_request_handler(m_resource, COAP_REQUEST_PUT, &CoapServer::onPutRequest);
   coap_add_resource(m_ctx, m_resource);
-
   m_has_received_first = false;
   
   return true;
@@ -91,9 +90,7 @@ bool CoapServer::pollOnce(uint32_t timeout_ms) {
     return false;
   }
   
-  int result = coap_io_process(m_ctx, timeout_ms);
-
-  return result >= 0;
+  return coap_io_process(m_ctx, timeout_ms) >= 0;
 }
 
 void CoapServer::run() {
@@ -104,7 +101,6 @@ void CoapServer::run() {
   m_running = true;
   
   while (m_running) {
-    // 10 ms bounded poll so stop() flags (e.g. SIGINT) are checked promptly
     if (coap_io_process(m_ctx, 10U) < 0) {
       break;
     }
@@ -117,9 +113,8 @@ void CoapServer::stop() {
   m_running = false;
 }
 
-void CoapServer::onPutRequest(coap_resource_t *resource, coap_session_t * session,
-                              const coap_pdu_t *request, const coap_string_t *query,
-                              coap_pdu_t *response) {
+void CoapServer::onPutRequest(coap_resource_t *resource, coap_session_t * session, const coap_pdu_t *request,
+                              const coap_string_t *query, coap_pdu_t *response) {
   CoapServer *self = static_cast<CoapServer *>(coap_resource_get_userdata(resource));
   
   if (self != nullptr) {
@@ -154,11 +149,11 @@ void CoapServer::handlePut(const coap_pdu_t *request, coap_pdu_t *response) {
   }
 
   if (!m_has_received_first) {
-    coap_pdu_set_code(response, COAP_RESPONSE_CODE_CREATED); // 2.01 Created
+    coap_pdu_set_code(response, COAP_RESPONSE_CODE_CREATED);
     m_has_received_first = true;
   }
   else {
-    coap_pdu_set_code(response, COAP_RESPONSE_CODE_CHANGED); // 2.04 Changed
+    coap_pdu_set_code(response, COAP_RESPONSE_CODE_CHANGED);
   }
 
   if (flags & FLAG_END_OF_STREAM) {

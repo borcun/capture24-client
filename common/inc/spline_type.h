@@ -1,8 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#define HAVE_SSTREAM
-#include "spline.h"
 
 enum Flags {
   FLAG_NONE = 0x00,
@@ -17,6 +15,7 @@ static uint8_t const COAP_PROTOCOL_VERSION = 0x01;
 static uint8_t const COAP_MAGIC_0 = 0x41;  // 'A'
 static uint8_t const COAP_MAGIC_1 = 0x35;  // '5'
 
+/// Capture24 point into single spline that refers to instant IMU data
 struct Point {
   double t; // time
   double x; // x point
