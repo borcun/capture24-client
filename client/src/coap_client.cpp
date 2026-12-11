@@ -75,7 +75,7 @@ bool CoapClient::send(const Point &point, uint8_t flags) {
     return false;
   }
 
-  uint8_t payload[SPLINE_WIRE_SIZE];
+  uint8_t payload[CAPTURE24_WIRE_SIZE];
   uint8_t fmt_buf[2];
   coap_pdu_t *pdu = coap_pdu_init(m_type,
                                   COAP_REQUEST_CODE_PUT,
@@ -99,7 +99,7 @@ bool CoapClient::send(const Point &point, uint8_t flags) {
 
   encode(point, payload, flags);
 
-  if (coap_add_data(pdu, SPLINE_WIRE_SIZE, payload) == 0) {
+  if (coap_add_data(pdu, CAPTURE24_WIRE_SIZE, payload) == 0) {
     coap_delete_pdu(pdu);
     return false;
   }

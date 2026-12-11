@@ -2,6 +2,8 @@
 #include <cstring>
 #include <iostream>
 
+/// @attention use big endian for codec functions
+
 static void writeDoubleBE(uint8_t *dst, const double src) {
   uint64_t bits = 0U;
   
@@ -29,15 +31,16 @@ static double readDoubleBE(const uint8_t *src) {
 }
 
 int encode(const Point &point, uint8_t *buf, const uint8_t flags) {    
-  memset(buf, 0x00, SPLINE_WIRE_SIZE);
+  memset(buf, 0x00, CAPTURE24_WIRE_SIZE);
 
   if (nullptr == buf) {
-    return -1;
+     std::cerr << "could not encode point into null buffer" << std::endl;
+     return -1;
   }
 
-  buf[0] = SPLINE_MAGIC_0;
-  buf[1] = SPLINE_MAGIC_1;
-  buf[2] = SPLINE_PROTOCOL_VERSION;
+  buf[0] = COAP_MAGIC_0;
+  buf[1] = COAP_MAGIC_1;
+  buf[2] = COAP_PROTOCOL_VERSION;
   buf[3] = flags;
 
   writeDoubleBE(&buf[4],  point.t);
@@ -45,25 +48,25 @@ int encode(const Point &point, uint8_t *buf, const uint8_t flags) {
   writeDoubleBE(&buf[20], point.y);
   writeDoubleBE(&buf[28], point.z);
 
-  return SPLINE_WIRE_SIZE;
+  return CAPTURE24_WIRE_SIZE;
 }
 
-bool decode(const uint8_t *payload, const uint8_t length, Point &point, uint8_t &flags) {
-  if (payload == nullptr || length != SPLINE_WIRE_SIZE) {
-    std::cerr << "CoAP Sample Decode Error: Expected " << SPLINE_WIRE_SIZE << " bytes.\n";
+bool decode(const uint8_t *buf, const uint8_t buf_len, Point &point, uint8_t &flags) {
+  if (buf == nullptr || buf_len != CAPTURE24_WIRE_SIZE) {
+    std::cerr << "could not decode buffer: expected " << CAPTURE24_WIRE_SIZE << " bytes.\n";
     return false;
   }
 
-  if (payload[0] != SPLINE_MAGIC_0 || payload[1] != SPLINE_MAGIC_1 || payload[2] != SPLINE_PROTOCOL_VERSION) {
-      std::cerr << "CoAP Sample Decode Error: Invalid header or version.\n";
+  if (buf[0] != COAP_MAGIC_0 || buf[1] != COAP_MAGIC_1 || buf[2] != COAP_PROTOCOL_VERSION) {
+      std::cerr << "could not decode buffer: invalid header or version.\n";
       return false;
   }
 
-  flags = payload[3];
-  point.t = readDoubleBE(&payload[4]);
-  point.x = readDoubleBE(&payload[12]);
-  point.y = readDoubleBE(&payload[20]);
-  point.z = readDoubleBE(&payload[28]);
+  flags = buf[3];
+  point.t = readDoubleBE(&buf[4]);
+  point.x = readDoubleBE(&buf[12]);
+  point.y = readDoubleBE(&buf[20]);
+  point.z = readDoubleBE(&buf[28]);
 
   return true;
 }
