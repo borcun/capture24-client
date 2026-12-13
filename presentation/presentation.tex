@@ -1,4 +1,4 @@
-% Created 2026-12-13 Sun 19:00
+% Created 2026-12-13 Sun 22:54
 % Intended LaTeX compiler: pdflatex
 \documentclass[aspectratio=169,11pt]{beamer}
 \usepackage[utf8]{inputenc}
@@ -15,14 +15,15 @@
 \usepackage{amsmath}
 \usepackage{graphicx}
 \setbeamerfont{footnote}{size=\tiny}
+\setbeamertemplate{footline}[frame number]
 \usetheme{Madrid}
 \usecolortheme{seahorse}
-\author{Burak Orcun Ozkablan \& Salih Kizilisik}
-\date{December 2026}
+\author{Burak Orçun Özkablan (N26140085)}
+\date{\today}
 \title{Real-Time Wrist IMU Telemetry \& Edge Filtering over CoAP}
 \subtitle{CMP764: Next Generation IoT Applications --- Fall 2026 Application Project}
 \hypersetup{
- pdfauthor={Burak Orcun Ozkablan \& Salih Kizilisik},
+ pdfauthor={Burak Orçun Özkablan (N26140085)},
  pdftitle={Real-Time Wrist IMU Telemetry \& Edge Filtering over CoAP},
  pdfkeywords={},
  pdfsubject={},
@@ -36,31 +37,37 @@
 \end{frame}
 
 \section{1. Problem Definition \& Objectives}
-\label{sec:org40f0893}
+\label{sec:orgd57533c}
 
 \subsection{Background \& Problem Statement}
-\label{sec:org5348902}
-\begin{frame}[label={sec:orgcfc681a}]{CAPTURE-24 Free-Living Experiment \& Real-World Motivation}
+\label{sec:org8fc9ed5}
+\begin{frame}[label={sec:org21e059a}]{CAPTURE-24 Free-Living Experiment \& Real-World Motivation}
 \begin{itemize}
-\item Tracking daily movement with wrist sensors helps monitoring health in real life without relying on written diaries.
-\item The scripted lab experiments generally fail to capture natural daily movement patterns so far, but the CAPTURE-24 \footnote{CAPTURE-24: A large dataset of wrist-worn activity tracker data collected in the wild for human activity recognition} study addressed this by recording 151 participants in daily life (\textasciitilde{}3,883 hours at 100 Hz) using wrist accelerometers and wearable cameras.
-\item Streaming and processing such continuous, real-world wearable telemetry on constrained edge devices raises three engineering challenges:
+\item Tracking daily movement with wrist sensors helps monitor health in real life without relying on written diaries.
+\item The scripted lab experiments generally fail to capture natural daily
+movement patterns so far, but the CAPTURE-24 \footnote{CAPTURE-24: A large dataset of wrist-worn activity tracker data collected in the wild for human activity recognition} study addressed
+this by recording 151 participants in daily life (\textasciitilde{}3,883 hours at
+100 Hz) using wrist accelerometers and wearable cameras.
+\item Streaming and processing such continuous, real-world wearable
+telemetry on constrained edge devices raises three engineering
+challenges:
 \begin{enumerate}
-\item \alert{High Network Overhead:} Standard HTTP and TCP protocols consume too much bandwidth and battery power for small wearable nodes.
+\item \alert{High Network Overhead:} Standard HTTP and TCP protocols consume
+too much bandwidth and battery power for small wearable nodes.
 \item \alert{Signal Noise:} Raw free-living wrist acceleration includes high-frequency sensor noise and sudden spikes that mask true body motion.
 \item \alert{Testing Repeatability:} Running live human trials repeatedly under identical network conditions is costly and impractical.
 \end{enumerate}
 \end{itemize}
 \end{frame}
 \subsection{Project Work Plan \& Scope}
-\label{sec:org56f6dfd}
-\begin{frame}[label={sec:org264a0be}]{Two-Stage Project Work Plan}
+\label{sec:org8eab609}
+\begin{frame}[label={sec:org9baf2d5}]{Two-Stage Project Work Plan}
 \begin{itemize}
 \item \alert{Stage 1 --- Simulation \& Gateway Infrastructure:} Real-time CAPTURE-24 replay on Host PC, CoAP transport, 2nd-order Butterworth filtering on Raspberry Pi gateway, and UDP egress.
 \item \alert{Stage 2 --- Downstream Adaptive AI Pipeline:} Receives filtered UDP streams for local activity inference and triggers upper-tier model verification on Host PC when confidence is low.
 \end{itemize}
 \end{frame}
-\begin{frame}[label={sec:orge24ee63},fragile]{Stage 1 Objectives: Client Side \& Gateway (on Server) Side}
+\begin{frame}[label={sec:orgfe1f367},fragile]{Stage 1 Objectives: Client Side \& Gateway (on Server) Side}
  \begin{itemize}
 \item \alert{Client Side (Host PC):}
 \begin{enumerate}
@@ -75,11 +82,11 @@
 \end{itemize}
 \end{frame}
 \section{2. Technical Background \& Core Concepts}
-\label{sec:orga8c8b08}
+\label{sec:orgd836e12}
 
 \subsection{Key Concepts Behind Our Design}
-\label{sec:org003be8d}
-\begin{frame}[label={sec:org43fd493},fragile]{Four Core Building Blocks}
+\label{sec:org7031180}
+\begin{frame}[label={sec:org051f86b},fragile]{Four Core Building Blocks}
  \begin{itemize}
 \item \alert{Free-Living Accelerometry (CAPTURE-24):} Uses real daily-life wrist recordings (100 Hz) instead of short, scripted lab exercises.
 \item \alert{Biquad Low-Pass Filtering:} Separates slow human body motion from high-frequency sensor noise using a fast, recursive digital filter.
@@ -88,26 +95,34 @@
 \end{itemize}
 \end{frame}
 \subsection{Why Low-Pass \& Biquad Filtering for Activity Recognition?}
-\label{sec:orga455c49}
-\begin{frame}[label={sec:orgb343b5c}]{What Are Low-Pass and Biquad Filters?}
+\label{sec:org14c8bfe}
+\begin{frame}[label={sec:orga4082cd}]{What Are Low-Pass and Biquad Filters?}
 \begin{itemize}
 \item \alert{Low-Pass Filter (LPF):} Allows slow signal changes below a cutoff frequency (\(f_c\)) to pass through while blocking fast oscillations above \(f_c\).
 \item \alert{Biquad (Bi-Quadratic) Filter:} A 2nd-order Infinite Impulse Response (IIR) digital filter using only two delay states per axis, giving a sharp \(-40\text{ dB/decade}\) roll-off with minimal memory and CPU cost.
+\begin{itemize}
+\item \emph{A real signal (such as an IMU accelerometer stream) is not a pure tone—it combines low-frequency motion (below \(f_c\)) with high-frequency sensor and vibration noise (above \(f_c\)). A 2nd-order Butterworth}
+\emph{low-pass biquad preserves the low-frequency motion band with minimal passband droop while attenuating above-\(f_c\) noise more steeply (-40 dB/decade) than a 1st-order low-pass filter (-20 dB/decade).}
 \end{itemize}
+\end{itemize}
+
+\begin{center}
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{low-pass-vs-biquad.png}
+\end{center}
 \end{frame}
-\begin{frame}[label={sec:org0a4c356}]{Why It Is One of the Best Choices for HAR}
+\begin{frame}[label={sec:org7cfdfc5}]{Why Biquad Low-Pass Is One of the Best Choices for HAR}
 \begin{itemize}
 \item \alert{Matches Human Motion Physics:} Daily human movements (walking, sitting, chores, cycling) lie mostly below \(10\text{--}15\text{ Hz}\), whereas MEMS sensor jitter and impact spikes sit at higher frequencies.
-\item \alert{Maximally Flat Passband (Butterworth):} Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features used by AI classifiers.
-\item \alert{Real-Time Edge Efficiency:} Needs only 5 multiplications and 4 additions per sample (\(O(1)\) complexity, zero window buffering), making it ideal for resource-limited gateways like Raspberry Pi.
+\item \alert{Maximally Flat Passband (Butterworth):} Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features.
+\item \alert{Real-Time Edge Efficiency:} Needs only 5 multiplications and 4 additions per sample (\(O(1)\) complexity, zero window buffering), making it ideal for resource-limited gateways.
 \end{itemize}
 \end{frame}
 \section{3. Requirements \& System Architecture}
-\label{sec:org7e38175}
+\label{sec:org8aa0a70}
 
 \subsection{Host-Target System Architecture}
-\label{sec:orgdf125a2}
-\begin{frame}[label={sec:orge55415a}]{End-to-End Deployment \& Component Separation}
+\label{sec:orgd350cb1}
+\begin{frame}[label={sec:org47e1e9c}]{End-to-End Deployment \& Component Separation}
 \begin{columns}
 \begin{column}{0.30\columnwidth}
 \begin{center}
@@ -123,8 +138,8 @@
 \end{columns}
 \end{frame}
 \subsection{Modular C++11 Repository Structure}
-\label{sec:orgc683b91}
-\begin{frame}[label={sec:orgedf558b},fragile]{Three-Tier Implementation (\texttt{CMake})}
+\label{sec:org4b872b5}
+\begin{frame}[label={sec:orgea2f614},fragile]{Three-Tier Implementation}
  \begin{itemize}
 \item \alert{\texttt{iot-telemetry-common} (Shared Library):}
 \begin{itemize}
@@ -136,16 +151,21 @@
 \end{itemize}
 \item \alert{\texttt{iot-telemetry-server} (Target Gateway Component):}
 \begin{itemize}
-\item \texttt{CoapServer}, \texttt{BiquadLowPass3D}, \texttt{UDPForwarder}, and \texttt{ServerVisualizer}.
+\item \texttt{CoapServer}, \texttt{BiquadLowPass3D}, \texttt{UDPForwarder}, and \texttt{ServerVisualizer} (\texttt{GLFW} + \texttt{OpenGL3} + \texttt{Dear ImGui} + \texttt{ImPlot}).
 \end{itemize}
 \end{itemize}
 \end{frame}
+\begin{frame}[label={sec:org376a8d1}]{Class Diagram}
+\begin{center}
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{class_diagram.png}
+\end{center}
+\end{frame}
 \section{4. Implementation Details}
-\label{sec:org8c8e31e}
+\label{sec:org646505c}
 
 \subsection{Wire Protocol \& Edge DSP Filter}
-\label{sec:org547d44e}
-\begin{frame}[label={sec:org402ba3f},fragile]{36-Byte Big-Endian Packet Layout (\texttt{CAPTURE24\_WIRE\_SIZE = 36} B)}
+\label{sec:org46bb995}
+\begin{frame}[label={sec:org2ebd2b4},fragile]{36-Byte Big-Endian Packet Layout (\texttt{CAPTURE24\_WIRE\_SIZE = 36} B)}
  \begin{center}
 \begin{tabular}{llll}
 Offset & Size & Field & Description\\
@@ -161,7 +181,7 @@ Offset & Size & Field & Description\\
 \includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{data_format.jpeg}
 \end{center}
 \end{frame}
-\begin{frame}[label={sec:orgef6852b},fragile]{2nd-Order Butterworth Biquad LPF (\texttt{BiquadLowPass3D})}
+\begin{frame}[label={sec:orgaa37814},fragile]{2nd-Order Butterworth Biquad LPF (\texttt{BiquadLowPass3D})}
  \begin{itemize}
 \item Processes incoming 100 Hz samples one by one with a live cutoff slider (\texttt{1.0 Hz} to \texttt{45.0 Hz}, default \texttt{15.0 Hz}) and smooth passband (\(Q = 0.7071\)).
 \item Uses a lightweight two-state recursive update:
@@ -176,9 +196,17 @@ y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \qua
 \item Initializes filter states \((z_1, z_2)\) using the very first sample so there are no startup spikes before AI inference.
 \end{itemize}
 \end{frame}
+\begin{frame}[label={sec:orgb85f318},fragile]{Why Dear ImGui \footnote{\url{https://github.com/ocornut/imgui}} \& ImPlot \footnote{\url{https://github.com/epezent/implot}} for Real-Time Telemetry?}
+ \begin{itemize}
+\item \alert{Minimal Footprint \& Easy C++11 Integration:} Compiles directly into our CMake binaries without heavy runtime dependencies, meta-object compilers (like Qt's MOC), or complex event-loop boilerplate.
+\item \alert{High-Frequency GPU Rendering (60 FPS):} Immediate-mode rendering redraws UI widgets and 1,000-sample rolling plots directly on OpenGL, keeping CPU overhead low on constrained devices like Raspberry Pi.
+\item \alert{Deterministic Thread Decoupling:} UI controls read \texttt{std::atomic} flags and plot straight from mutex-protected ring buffers—no asynchronous signal/slot queues or dynamic heap allocations per frame.
+\item \alert{Built-In Real-Time Plotting (\texttt{ImPlot}):} Renders multi-axis accelerometer curves (raw vs. Butterworth-filtered \(X, Y, Z\)) with instant zooming, panning, and zero-lag updates at 100 Hz streaming rates.
+\end{itemize}
+\end{frame}
 \subsection{Concurrency \& Non-Blocking UDP Egress}
-\label{sec:org1576d54}
-\begin{frame}[label={sec:orgd9223c0},fragile]{Client Thread Separation \& Synchronization}
+\label{sec:org4cd793b}
+\begin{frame}[label={sec:org5e32981},fragile]{Client Thread Separation \& Synchronization}
  \begin{center}
 \includegraphics[width=0.85\textwidth,height=0.55\textheight,keepaspectratio]{client_threading.jpeg}
 \end{center}
@@ -187,7 +215,7 @@ y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \qua
 \item \alert{Worker Thread:} Reads CAPTURE-24 CSV rows, encodes 36-byte frames, transmits CoAP \texttt{PUT} packets, and paces execution at 100 Hz (\texttt{10 ms} intervals).
 \end{itemize}
 \end{frame}
-\begin{frame}[label={sec:orgbbda6d4},fragile]{Gateway Thread Separation \& Synchronization}
+\begin{frame}[label={sec:orge5d7b7c},fragile]{Gateway Thread Separation \& Synchronization}
  \begin{center}
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{gateway_threading.jpeg}
 \end{center}
@@ -196,27 +224,27 @@ y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \qua
 \item \alert{Worker Thread:} Executes \texttt{libcoap} I/O (\texttt{coap\_io\_process} with 10 ms timeout) and Butterworth filtering.
 \end{itemize}
 \end{frame}
-\begin{frame}[label={sec:org708bc39},fragile]{Zero-Stall Downstream Forwarding (\texttt{UDPForwarder})}
+\begin{frame}[label={sec:org24c9c5d},fragile]{Zero-Stall Downstream Forwarding (\texttt{UDPForwarder})}
  \begin{itemize}
 \item Calls \texttt{connect()} once on the egress UDP socket (\texttt{127.0.0.1:9000}) and sends 36-byte frames using \texttt{MSG\_DONTWAIT} so downstream AI consumers never block packet reception.
 \end{itemize}
 \end{frame}
 \section{5. Dataset \& Live System Demonstration}
-\label{sec:org18b0cbc}
+\label{sec:org90a280d}
 
 \subsection{Dataset Structure: CAPTURE-24}
-\label{sec:org10f8992}
-\begin{frame}[label={sec:org2bc65f0},fragile]{Sample Records from Subject (\texttt{100 Hz} / \texttt{10 ms} Steps)}
+\label{sec:org567b727}
+\begin{frame}[label={sec:org6c754d3},fragile]{Sample Records from Subject (\texttt{100 Hz} / \texttt{10 ms} Steps)}
  \begin{center}
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{dataset sample.png}
 \end{center}
 \begin{itemize}
-\item Columns: \texttt{time} (10 ms intervals), \texttt{x, y, z} acceleration in \(g\), and CPA \texttt{annotation} (\texttt{7030 sleeping;MET 0.95}).
+\item Columns: \texttt{time} (10 ms intervals), \texttt{x, y, z} acceleration in \(g\), and \texttt{annotation} (\texttt{7030 sleeping;MET 0.95}).
 \end{itemize}
 \end{frame}
 \subsection{Client Interface: Startup State}
-\label{sec:orgad652cc}
-\begin{frame}[label={sec:orgaf2f227},fragile]{\texttt{CAPTURE-24 Live CoAP Stream} (Initial Ready View)}
+\label{sec:orgd45a63d}
+\begin{frame}[label={sec:org07323bb},fragile]{\texttt{CAPTURE-24 Live CoAP Stream} (Initial Ready View)}
  \begin{center}
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-ui.png}
 \end{center}
@@ -225,8 +253,8 @@ y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \qua
 \end{itemize}
 \end{frame}
 \subsection{Client Interface: Active Streaming}
-\label{sec:org802ca46}
-\begin{frame}[label={sec:orgcb31f3a},fragile]{Live 100 Hz Replay \& Activity Tracking}
+\label{sec:org341e9ae}
+\begin{frame}[label={sec:org63d1ce4},fragile]{Live 100 Hz Replay \& Activity Tracking}
  \begin{center}
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-in-op.png}
 \end{center}
@@ -235,8 +263,8 @@ y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \qua
 \end{itemize}
 \end{frame}
 \subsection{Server Interface: Startup State}
-\label{sec:org0d56116}
-\begin{frame}[label={sec:org868c1dc},fragile]{\texttt{CAPTURE-24 CoAP Server Monitor} (Listening Mode)}
+\label{sec:org8f0ee6d}
+\begin{frame}[label={sec:orgb4f6918},fragile]{\texttt{CAPTURE-24 CoAP Server Monitor} (Listening Mode)}
  \begin{center}
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-ui.png}
 \end{center}
@@ -245,8 +273,8 @@ y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \qua
 \end{itemize}
 \end{frame}
 \subsection{Server Interface: Active Filtering \& Forwarding}
-\label{sec:orga3818f0}
-\begin{frame}[label={sec:org1e5bdbb},fragile]{Raw vs. 2nd-Order Butterworth LPF (\texttt{15.0 Hz} Cutoff)}
+\label{sec:org340ce44}
+\begin{frame}[label={sec:org82b784e},fragile]{Raw vs. 2nd-Order Butterworth LPF (\texttt{15.0 Hz} Cutoff)}
  \begin{center}
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-in-op.png}
 \end{center}
@@ -255,31 +283,45 @@ y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \qua
 \end{itemize}
 \end{frame}
 \section{6. Evaluation, Limitations \& Deliverables}
-\label{sec:orgfa5076a}
+\label{sec:orgbe5ecf6}
 
 \subsection{Experimental Evaluation \& Metrics}
-\label{sec:orgde16880}
-\begin{frame}[label={sec:orge192c4a},fragile]{Quantitative Validation Results}
+\label{sec:org2c7ffb8}
+\begin{frame}[label={sec:org1f5e9e4},fragile]{Quantitative Validation Results}
  \begin{itemize}
-\item \alert{Pacing \& Throughput:} Maintains steady \texttt{10.0 ms} (100 Hz) transmission intervals (\texttt{3.6 KB/s} payload rate) using \texttt{steady\_clock::sleep\_until} and a 1 MiB CSV read buffer.
+\item \alert{Pacing \& Throughput:} Maintains steady \texttt{10.0 ms} (100 Hz) transmission intervals (\texttt{3.6 KB/s} payload rate) using \texttt{steady\_clock::sleep\_until}.
 \item \alert{Transport Comparison:} Evaluates Confirmable (\texttt{CON}, 50 ms ACK wait) vs. Non-Confirmable (\texttt{NON}) CoAP \texttt{PUT} delivery using compact 36-byte frames.
 \item \alert{Noise Reduction:} Smooths high-frequency wrist spikes (e.g., around \(t = 25.1\text{ s}\) on the server plot) with zero startup transient spikes.
 \item \alert{Bounded Resource Usage:} Fixed memory allocation (1 MiB reader buffer + 1,000-sample dual ring buffers) suitable for Raspberry Pi edge gateways.
 \end{itemize}
 \end{frame}
 \subsection{Limitations, Team Roles \& Deliverables}
-\label{sec:org9269e7b}
-\begin{frame}[label={sec:org6509c81},fragile]{Trade-offs \& Future Work}
+\label{sec:orgd7863b1}
+\begin{frame}[label={sec:orgd09f16a},fragile]{Trade-offs \& Future Work}
  \begin{itemize}
 \item \alert{Filter Phase Delay:} Causal real-time IIR filtering adds a small group delay compared to offline zero-phase filtering.
-\item \alert{Security \& Multi-Sensor Scaling:} Future versions will enable \texttt{libcoap} DTLS encryption and add a \texttt{sensor\_id} byte to support multiple concurrent subjects.
+\begin{itemize}
+\item Alternative filtering methods (in particular Chebyshev might be tried, then a benchmark will be created)
+\end{itemize}
+\item \alert{Security:} Future versions will enable \texttt{libcoap} DTLS encryption (current gateway uses no-tls option for libcoap in order to avoid overhead)
+\item \alert{Multi-Sensor Scaling:} A \texttt{sensor\_id} byte will be added into stream to support multiple concurrent subjects.
 \end{itemize}
 \end{frame}
-\begin{frame}[label={sec:orgf76ef4c},fragile]{Team Contributions \& CMP764 Deliverables}
+\begin{frame}[label={sec:org7df38e0},fragile]{Team Contributions \& CMP764 Deliverables}
  \begin{itemize}
-\item \alert{Burak Orcun Ozkablan (Stage 1 --- Simulation \& Gateway Infrastructure):} Designed and implemented the complete C++11 pipeline across \texttt{iot-telemetry-common}, \texttt{iot-telemetry-client}, and \texttt{iot-telemetry-server} (CSV reader, 36-byte binary CoAP codec, \texttt{libcoap} networking, \texttt{BiquadLowPass3D} DSP filter, \texttt{ImGui\textasciitilde{}/\textasciitilde{}ImPlot} live dashboards, and non-blocking \texttt{UDPForwarder}).
-\item \alert{Salih Kizilisik (Stage 2 --- Downstream AI Component):} Develops the AI pipeline that receives filtered telemetry frames over UDP, executes local edge inference, and performs self-verification against an improved upper-tier model.
-\item \alert{Submission Package:} Final PDF report, C++11 source code, \texttt{readme.org} guide, \texttt{P0XXX.csv} test instructions, and demo video (AI tools used only for slide formatting and text clarity).
+\item \alert{Burak Orçun Özkablan (Stage 1 --- Simulation \& Gateway
+Infrastructure):} Designed and implemented the complete C++11
+pipeline across \texttt{iot-telemetry-common}, \texttt{iot-telemetry-client}, and
+\texttt{iot-telemetry-server} (CSV reader, 36-byte binary CoAP codec,
+\texttt{libcoap} networking, \texttt{BiquadLowPass3D} DSP filter, \texttt{ImGui}, \texttt{ImPlot}
+live dashboards, and non-blocking \texttt{UDPForwarder}).
+\item \alert{Salih Kızılışık (Teammate) (Stage 2 --- Downstream AI Component):} Develops
+the AI pipeline that receives filtered telemetry frames over UDP,
+executes local edge inference, and performs self-verification
+against an improved upper-tier model.
+\item \alert{Submission Package:} Final PDF report, C++11 source code (including
+\texttt{readme.org} guide, \texttt{CMake} files), source address for \texttt{P0XXX.csv}
+files, and demo video \footnote{AI tools used only for slide formatting and text clarity.}
 \end{itemize}
 \end{frame}
 \end{document}

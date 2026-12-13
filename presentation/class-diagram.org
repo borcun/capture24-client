@@ -1,0 +1,115 @@
+#+BEGIN_SRC plantuml :file class_diagram.png :exports results
+@startuml
+title C++11 IMU Telemetry & Edge Filtering — Class Diagram
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam classAttributeIconSize 0
+skinparam defaultFontName "Helvetica"
+skinparam defaultFontSize 11
+
+package "iot-telemetry-common (Shared Library)" #F1F5F9 {
+  class Point <<struct>> {
+    + t : double
+    + x : double
+    + y : double
+    + z : double
+  }
+
+  class SplineSampleCodec <<utility>> {
+    + {static} COAP_MAGIC_0 : uint8_t = 0x41
+    + {static} COAP_MAGIC_1 : uint8_t = 0x35
+    + {static} COAP_PROTOCOL_VERSION : uint8_t = 0x01
+    + {static} CAPTURE24_WIRE_SIZE : size_t = 36
+    + {static} encode(pt : Point, flags : uint8_t, out : uint8_t*) : size_t
+    + {static} decode(buf : const uint8_t*, len : size_t, out : Point&, flags : uint8_t&) : bool
+  }
+
+  SplineSampleCodec ..> Point : serializes / deserializes
+}
+
+package "iot-telemetry-client (Host PC Streamer)" #E0F2FE {
+  class Capture24Reader {
+    - m_file : FILE*
+    - m_buffer : vector<char>
+    + open(filepath : string) : bool
+    + close() : void
+    + seekBytes(offset : size_t) : bool
+    + readNext(out_pt : Point&, out_annotation : string&) : bool
+  }
+
+  class CoapClient {
+    - m_ctx : coap_context_t*
+    - m_session : coap_session_t*
+    + connect(ip : string, port : uint16_t) : bool
+    + disconnect() : void
+    + sendSample(resource : string, pt : Point, flags : uint8_t, confirmable : bool) : bool
+  }
+
+  class ClientVisualizer {
+    - m_window : GLFWwindow*
+    - m_ring_buffer : RingBuffer
+    - m_mutex : std::mutex
+    - m_connected : std::atomic<bool>
+    - m_paused : std::atomic<bool>
+    - m_seek_request : std::atomic<int>
+    + init() : bool
+    + renderFrame() : void
+    + pushSample(pt : Point, annotation : string) : void
+  }
+
+  Capture24Reader ..> Point : populates
+  CoapClient ..> SplineSampleCodec : encodes 36B frame
+  ClientVisualizer ..> Point : plots 10s window
+}
+
+package "iot-telemetry-server (Gateway on Server Side)" #FEF3C7 {
+  class CoapServer {
+    - m_ctx : coap_context_t*
+    - m_resource : coap_resource_t*
+    + bind(port : uint16_t) : bool
+    + processIO(timeout_ms : uint32_t) : int
+    - handlePut(pdu : const coap_pdu_t*) : void
+  }
+
+  class BiquadLowPass3D {
+    - m_fs : double = 100.0
+    - m_fc : double = 15.0
+    - m_q : double = 0.7071
+    - m_b0, m_b1, m_b2, m_a1, m_a2 : double
+    - m_z1[3], m_z2[3] : double
+    - m_initialized : bool
+    + setCutoff(fc_hz : double) : void
+    + reset() : void
+    + process(raw : Point) : Point
+  }
+
+  class UDPForwarder {
+    - m_sockfd : int
+    - m_connected : bool
+    + configure(ip : string, port : uint16_t) : bool
+    + forward(pt : Point, flags : uint8_t) : bool
+    + close() : void
+  }
+
+  class ServerVisualizer {
+    - m_window : GLFWwindow*
+    - m_dual_buffer : DualRingBuffer
+    - m_mutex : std::mutex
+    - m_cutoff_hz : std::atomic<float>
+    - m_filter_enabled : std::atomic<bool>
+    + init() : bool
+    + renderFrame() : void
+    + pushDualSample(raw : Point, filtered : Point) : void
+  }
+
+  CoapServer ..> SplineSampleCodec : decodes 36B frame
+  CoapServer --> BiquadLowPass3D : filters raw Point
+  CoapServer --> UDPForwarder : forwards clean Point
+  CoapServer --> ServerVisualizer : updates dual trace
+  UDPForwarder ..> SplineSampleCodec : encodes egress frame
+}
+@enduml
+#+END_SRC
+
+#+RESULTS:
+[[file:class_diagram.png]]

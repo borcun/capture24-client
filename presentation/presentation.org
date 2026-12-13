@@ -1,7 +1,7 @@
 #+TITLE: Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP
 #+SUBTITLE: CMP764: Next Generation IoT Applications --- Fall 2026 Application Project
-#+AUTHOR: Burak Orcun Ozkablan & Salih Kizilisik
-#+DATE: December 2026
+#+AUTHOR: Burak Orçun Özkablan (N26140085)
+#+DATE: \today
 #+STARTUP: beamer
 #+LaTeX_CLASS: beamer
 #+LaTeX_CLASS_OPTIONS: [aspectratio=169,11pt]
@@ -11,15 +11,22 @@
 #+LaTeX_HEADER: \usepackage{amsmath}
 #+LaTeX_HEADER: \usepackage{graphicx}
 #+LaTeX_HEADER: \setbeamerfont{footnote}{size=\tiny}
+#+LaTeX_HEADER: \setbeamertemplate{footline}[frame number]
 
 * 1. Problem Definition & Objectives
 
 ** Background & Problem Statement
 *** CAPTURE-24 Free-Living Experiment & Real-World Motivation
-- Tracking daily movement with wrist sensors helps monitoring health in real life without relying on written diaries.
-- The scripted lab experiments generally fail to capture natural daily movement patterns so far, but the CAPTURE-24 [fn:1] study addressed this by recording 151 participants in daily life (~3,883 hours at 100 Hz) using wrist accelerometers and wearable cameras.
-- Streaming and processing such continuous, real-world wearable telemetry on constrained edge devices raises three engineering challenges:
-  1. *High Network Overhead:* Standard HTTP and TCP protocols consume too much bandwidth and battery power for small wearable nodes.
+- Tracking daily movement with wrist sensors helps monitor health in real life without relying on written diaries.
+- The scripted lab experiments generally fail to capture natural daily
+  movement patterns so far, but the CAPTURE-24 [fn:1] study addressed
+  this by recording 151 participants in daily life (~3,883 hours at
+  100 Hz) using wrist accelerometers and wearable cameras.
+- Streaming and processing such continuous, real-world wearable
+  telemetry on constrained edge devices raises three engineering
+  challenges:
+  1. *High Network Overhead:* Standard HTTP and TCP protocols consume
+     too much bandwidth and battery power for small wearable nodes.
   2. *Signal Noise:* Raw free-living wrist acceleration includes high-frequency sensor noise and sudden spikes that mask true body motion.
   3. *Testing Repeatability:* Running live human trials repeatedly under identical network conditions is costly and impractical.
 
@@ -53,11 +60,17 @@
 *** What Are Low-Pass and Biquad Filters?
 - *Low-Pass Filter (LPF):* Allows slow signal changes below a cutoff frequency ($f_c$) to pass through while blocking fast oscillations above $f_c$.
 - *Biquad (Bi-Quadratic) Filter:* A 2nd-order Infinite Impulse Response (IIR) digital filter using only two delay states per axis, giving a sharp $-40\text{ dB/decade}$ roll-off with minimal memory and CPU cost.
+  - /A real signal (such as an IMU accelerometer stream) is not a pure tone—it combines low-frequency motion (below $f_c$) with high-frequency sensor and vibration noise (above $f_c$). A 2nd-order Butterworth/
+    /low-pass biquad preserves the low-frequency motion band with minimal passband droop while attenuating above-$f_c$ noise more steeply (-40 dB/decade) than a 1st-order low-pass filter (-20 dB/decade)./
 
-*** Why It Is One of the Best Choices for HAR
+#+begin_center
+\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{low-pass-vs-biquad.png}
+#+end_center
+
+*** Why Biquad Low-Pass Is One of the Best Choices for HAR
 - *Matches Human Motion Physics:* Daily human movements (walking, sitting, chores, cycling) lie mostly below $10\text{--}15\text{ Hz}$, whereas MEMS sensor jitter and impact spikes sit at higher frequencies.
-- *Maximally Flat Passband (Butterworth):* Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features used by AI classifiers.
-- *Real-Time Edge Efficiency:* Needs only 5 multiplications and 4 additions per sample ($O(1)$ complexity, zero window buffering), making it ideal for resource-limited gateways like Raspberry Pi.
+- *Maximally Flat Passband (Butterworth):* Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features.
+- *Real-Time Edge Efficiency:* Needs only 5 multiplications and 4 additions per sample ($O(1)$ complexity, zero window buffering), making it ideal for resource-limited gateways.
 
 * 3. Requirements & System Architecture
 
@@ -79,13 +92,18 @@
 - *Clear Module & Team Boundary:* Blue blocks represent the C++11 CoAP streaming and DSP gateway pipeline, while yellow blocks represent the downstream adaptive AI and confidence-based verification pipeline.
 
 ** Modular C++11 Repository Structure
-*** Three-Tier Implementation (~CMake~)
+*** Three-Tier Implementation
 - *~iot-telemetry-common~ (Shared Library):*
   - ~spline_type.h~ and ~spline_sample_codec.cpp~: 36-byte big-endian wire encoder and decoder.
 - *~iot-telemetry-client~ (Host Simulation Component):*
   - ~Capture24Reader~, ~CoapClient~, and ~ClientVisualizer~ (~GLFW~ + ~OpenGL3~ + ~Dear ImGui~ + ~ImPlot~).
 - *~iot-telemetry-server~ (Target Gateway Component):*
-  - ~CoapServer~, ~BiquadLowPass3D~, ~UDPForwarder~, and ~ServerVisualizer~.
+  - ~CoapServer~, ~BiquadLowPass3D~, ~UDPForwarder~, and ~ServerVisualizer~ (~GLFW~ + ~OpenGL3~ + ~Dear ImGui~ + ~ImPlot~).
+
+*** Class Diagram    
+#+begin_center
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{class_diagram.png}
+#+end_center
 
 * 4. Implementation Details
 
@@ -115,6 +133,15 @@
 
 [fn:3] $b_0, b_1, b_2$ and $a_1, a_2$ (Filter Coefficients): Precomputed *constants* determined by the sampling rate ($100\text{ Hz}$) and the selected cutoff frequency.
 
+*** Why Dear ImGui [fn:4] & ImPlot [fn:5] for Real-Time Telemetry?
+- *Minimal Footprint & Easy C++11 Integration:* Compiles directly into our CMake binaries without heavy runtime dependencies, meta-object compilers (like Qt's MOC), or complex event-loop boilerplate.
+- *High-Frequency GPU Rendering (60 FPS):* Immediate-mode rendering redraws UI widgets and 1,000-sample rolling plots directly on OpenGL, keeping CPU overhead low on constrained devices like Raspberry Pi.
+- *Deterministic Thread Decoupling:* UI controls read ~std::atomic~ flags and plot straight from mutex-protected ring buffers—no asynchronous signal/slot queues or dynamic heap allocations per frame.
+- *Built-In Real-Time Plotting (~ImPlot~):* Renders multi-axis accelerometer curves (raw vs. Butterworth-filtered $X, Y, Z$) with instant zooming, panning, and zero-lag updates at 100 Hz streaming rates.
+
+[fn:4] https://github.com/ocornut/imgui
+[fn:5] https://github.com/epezent/implot
+
 ** Concurrency & Non-Blocking UDP Egress
 *** Client Thread Separation & Synchronization
 #+begin_center
@@ -141,7 +168,7 @@
 #+begin_center
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{dataset sample.png}
 #+end_center
-- Columns: ~time~ (10 ms intervals), ~x, y, z~ acceleration in $g$, and CPA ~annotation~ (~7030 sleeping;MET 0.95~).
+- Columns: ~time~ (10 ms intervals), ~x, y, z~ acceleration in $g$, and ~annotation~ (~7030 sleeping;MET 0.95~).
 
 ** Client Interface: Startup State
 *** ~CAPTURE-24 Live CoAP Stream~ (Initial Ready View)
@@ -175,7 +202,7 @@
 
 ** Experimental Evaluation & Metrics
 *** Quantitative Validation Results
-- *Pacing & Throughput:* Maintains steady ~10.0 ms~ (100 Hz) transmission intervals (~3.6 KB/s~ payload rate) using ~steady_clock::sleep_until~ and a 1 MiB CSV read buffer.
+- *Pacing & Throughput:* Maintains steady ~10.0 ms~ (100 Hz) transmission intervals (~3.6 KB/s~ payload rate) using ~steady_clock::sleep_until~.
 - *Transport Comparison:* Evaluates Confirmable (~CON~, 50 ms ACK wait) vs. Non-Confirmable (~NON~) CoAP ~PUT~ delivery using compact 36-byte frames.
 - *Noise Reduction:* Smooths high-frequency wrist spikes (e.g., around $t = 25.1\text{ s}$ on the server plot) with zero startup transient spikes.
 - *Bounded Resource Usage:* Fixed memory allocation (1 MiB reader buffer + 1,000-sample dual ring buffers) suitable for Raspberry Pi edge gateways.
@@ -183,9 +210,23 @@
 ** Limitations, Team Roles & Deliverables
 *** Trade-offs & Future Work
 - *Filter Phase Delay:* Causal real-time IIR filtering adds a small group delay compared to offline zero-phase filtering.
-- *Security & Multi-Sensor Scaling:* Future versions will enable ~libcoap~ DTLS encryption and add a ~sensor_id~ byte to support multiple concurrent subjects.
+  - Alternative filtering methods (in particular Chebyshev might be tried, then a benchmark will be created)
+- *Security:* Future versions will enable ~libcoap~ DTLS encryption (current gateway uses no-tls option for libcoap in order to avoid overhead)
+- *Multi-Sensor Scaling:* A ~sensor_id~ byte will be added into stream to support multiple concurrent subjects.
 
 *** Team Contributions & CMP764 Deliverables
-- *Burak Orcun Ozkablan (Stage 1 --- Simulation & Gateway Infrastructure):* Designed and implemented the complete C++11 pipeline across ~iot-telemetry-common~, ~iot-telemetry-client~, and ~iot-telemetry-server~ (CSV reader, 36-byte binary CoAP codec, ~libcoap~ networking, ~BiquadLowPass3D~ DSP filter, ~ImGui~/~ImPlot~ live dashboards, and non-blocking ~UDPForwarder~).
-- *Salih Kizilisik (Stage 2 --- Downstream AI Component):* Develops the AI pipeline that receives filtered telemetry frames over UDP, executes local edge inference, and performs self-verification against an improved upper-tier model.
-- *Submission Package:* Final PDF report, C++11 source code, ~readme.org~ guide, ~P0XXX.csv~ test instructions, and demo video (AI tools used only for slide formatting and text clarity).
+- *Burak Orçun Özkablan (Stage 1 --- Simulation & Gateway
+  Infrastructure):* Designed and implemented the complete C++11
+  pipeline across ~iot-telemetry-common~, ~iot-telemetry-client~, and
+  ~iot-telemetry-server~ (CSV reader, 36-byte binary CoAP codec,
+  ~libcoap~ networking, ~BiquadLowPass3D~ DSP filter, ~ImGui~, ~ImPlot~
+  live dashboards, and non-blocking ~UDPForwarder~).
+- *Salih Kızılışık (Teammate) (Stage 2 --- Downstream AI Component):* Develops
+  the AI pipeline that receives filtered telemetry frames over UDP,
+  executes local edge inference, and performs self-verification
+  against an improved upper-tier model.
+- *Submission Package:* Final PDF report, C++11 source code (including
+  ~readme.org~ guide, ~CMake~ files), source address for ~P0XXX.csv~
+  files, and demo video [fn:6]
+
+[fn:6] AI tools used only for slide formatting and text clarity.
