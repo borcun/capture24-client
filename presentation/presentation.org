@@ -18,15 +18,11 @@
 ** Background & Problem Statement
 *** CAPTURE-24 Free-Living Experiment & Real-World Motivation
 - Tracking daily movement with wrist sensors helps monitor health in real life without relying on written diaries.
-- The scripted lab experiments generally fail to capture natural daily
-  movement patterns so far, but the CAPTURE-24 [fn:1] study addressed
-  this by recording 151 participants in daily life (~3,883 hours at
-  100 Hz) using wrist accelerometers and wearable cameras.
-- Streaming and processing such continuous, real-world wearable
-  telemetry on constrained edge devices raises three engineering
+- The scripted lab experiments generally fail to capture natural daily movement patterns so far, but the CAPTURE-24 [fn:1] study addressed
+  this by recording 151 participants in daily life (~3,883 hours at 100 Hz) using wrist accelerometers and wearable cameras. \cite{chan2024}
+- Streaming and processing such continuous, real-world wearable telemetry on constrained edge devices raises three engineering
   challenges:
-  1. *High Network Overhead:* Standard HTTP and TCP protocols consume
-     too much bandwidth and battery power for small wearable nodes.
+  1. *High Network Overhead:* Standard HTTP and TCP protocols consume too much bandwidth and battery power for small wearable nodes.
   2. *Signal Noise:* Raw free-living wrist acceleration includes high-frequency sensor noise and sudden spikes that mask true body motion.
   3. *Testing Repeatability:* Running live human trials repeatedly under identical network conditions is costly and impractical.
 
@@ -34,18 +30,21 @@
 
 ** Project Work Plan & Scope
 *** Two-Stage Project Work Plan
+#+begin_center
+\includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{stages.jpeg}
+#+end_center
 - *Stage 1 --- Simulation & Gateway Infrastructure:* Real-time CAPTURE-24 replay on Host PC, CoAP transport, 2nd-order Butterworth filtering on Raspberry Pi gateway, and UDP egress.
-- *Stage 2 --- Downstream Adaptive AI Pipeline:* Receives filtered UDP streams for local activity inference and triggers upper-tier model verification on Host PC when confidence is low.
+- *Stage 2 --- Downstream Adaptive AI Pipeline:* Receives filtered UDP streams for local activity inference and triggers upper-tier model verification on Raspberry Pi when confidence is low.
 
 *** Stage 1 Objectives: Client Side & Gateway (on Server) Side
 - *Client Side (Host PC):*
-  1. *Real-Time Sensor Replay:* Stream 100 Hz CAPTURE-24 recordings with exact 10 ms timing, fast file seeking, and live 60 FPS plotting.
-  2. *Compact Network Packets:* Pack 3-axis acceleration samples into a fixed 36-byte binary message over CoAP ~PUT~.
+  1) *Real-Time Sensor Replay:* Stream 100 Hz CAPTURE-24 recordings with exact 10 ms timing, fast file seeking, and live 60 FPS plotting.
+  2) *Compact Network Packets:* Pack 3-axis acceleration samples into a fixed 36-byte binary message over efficient CoAP ~PUT~. \cite{bormann2012}
 - *Gateway on Server Side (Target PC):*
-  3. *Live Edge Filtering:* Clean incoming signals using a 2nd-order Butterworth biquad low-pass filter [fn:2] (~1.0 Hz~ to ~45.0 Hz~ cutoff).
-  4. *Live Monitoring & UDP Egress:* Visualize raw vs. filtered signals in real time and forward clean data over UDP without blocking.
+  1. *Live Edge Filtering:* Clean incoming signals using a 2nd-order Butterworth biquad low-pass filter [fn:2] (~1.0 Hz~ to ~45.0 Hz~ cutoff).
+  2. *Live Monitoring & UDP Egress:* Visualize raw vs. filtered signals in real time and forward clean data over UDP without blocking.
 
-[fn:2] It is one of the best data processing methods for IMU data in human activity recognition (HAR) research area.
+[fn:2] It is one of the best data processing methods for IMU data in human activity recognition (HAR) research area. \cite{yang2022}
 
 * 2. Technical Background & Core Concepts
 
@@ -69,7 +68,7 @@
 
 *** Why Biquad Low-Pass Is One of the Best Choices for HAR
 - *Matches Human Motion Physics:* Daily human movements (walking, sitting, chores, cycling) lie mostly below $10\text{--}15\text{ Hz}$, whereas MEMS sensor jitter and impact spikes sit at higher frequencies.
-- *Maximally Flat Passband (Butterworth):* Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features.
+- *Maximally Flat Passband (Butterworth):* Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features. \cite{saraf2023}
 - *Real-Time Edge Efficiency:* Needs only 5 multiplications and 4 additions per sample ($O(1)$ complexity, zero window buffering), making it ideal for resource-limited gateways.
 
 * 3. Requirements & System Architecture
@@ -230,3 +229,38 @@
   files, and demo video [fn:6]
 
 [fn:6] AI tools used only for slide formatting and text clarity.
+
+* 7. References
+*** References
+#+BEGIN_EXPORT latex
+\scriptsize
+\begin{thebibliography}{9}
+
+\bibitem{chan2024}
+S.~Chan, Y.~Hang, C.~Tong, A.~Acquah, A.~Schonfeldt, J.~Gershuny, and A.~Doherty,
+``CAPTURE-24: A large dataset of wrist-worn activity tracker data collected in the wild for human activity recognition,''
+\textit{Scientific Data}, vol.~11, Art.~no.~1135, Oct. 2024.
+
+\bibitem{yang2022}
+Y.~Yang, H.~Wang, R.~Jiang, X.~Guo, J.~Cheng, and Y.~Chen,
+``A Review of IoT-Enabled Mobile Healthcare: Technologies, Challenges, and Future Trends,''
+\textit{IEEE Internet of Things Journal}, vol.~9, no.~12, pp.~9478--9502, Jun. 2022.
+
+\bibitem{bormann2012}
+C.~Bormann, A.~P.~Castellani, and Z.~Shelby,
+``CoAP: An Application Protocol for Billions of Tiny Internet Nodes,''
+\textit{IEEE Internet Computing}, vol.~16, no.~2, pp.~62--67, Mar./Apr. 2012.
+
+\bibitem{saraf2023}
+A.~Saraf, S.~Moon, and A.~Madotto,
+``A Survey of Datasets, Applications, and Models for IMU Sensor Signals,''
+in \textit{Proc. IEEE Int. Conf. Acoustics, Speech, and Signal Processing Workshops (ICASSPW)}, 2023, pp.~1--5.
+
+\end{thebibliography}
+#+END_EXPORT
+  
+* 8. Thank You & Q&A
+*** 
+#+BEGIN_CENTER
+*Thank You for Your Attention!*
+#+END_CENTER
