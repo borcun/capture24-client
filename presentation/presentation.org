@@ -116,12 +116,20 @@
 [fn:3] $b_0, b_1, b_2$ and $a_1, a_2$ (Filter Coefficients): Precomputed *constants* determined by the sampling rate ($100\text{ Hz}$) and the selected cutoff frequency.
 
 ** Concurrency & Non-Blocking UDP Egress
-*** Thread Separation & Synchronization
+*** Client Thread Separation & Synchronization
 #+begin_center
-\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{threading.jpeg}
+\includegraphics[width=0.85\textwidth,height=0.55\textheight,keepaspectratio]{client_threading.jpeg}
+#+end_center
+- *Main Thread:* Runs GLFW window events, ImGui controls (CSV selection, connect, pause, seek), and 3-axis ImPlot rendering.
+- *Worker Thread:* Reads CAPTURE-24 CSV rows, encodes 36-byte frames, transmits CoAP ~PUT~ packets, and paces execution at 100 Hz (~10 ms~ intervals).
+  
+*** Gateway Thread Separation & Synchronization
+#+begin_center
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{gateway_threading.jpeg}
 #+end_center
 - *Main Thread:* Runs GLFW window events, ImGui controls, and ImPlot rendering.
 - *Worker Thread:* Executes ~libcoap~ I/O (~coap_io_process~ with 10 ms timeout) and Butterworth filtering.
+
 
 *** Zero-Stall Downstream Forwarding (~UDPForwarder~)
 - Calls ~connect()~ once on the egress UDP socket (~127.0.0.1:9000~) and sends 36-byte frames using ~MSG_DONTWAIT~ so downstream AI consumers never block packet reception.
