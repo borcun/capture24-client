@@ -10,46 +10,73 @@
 #+OPTIONS: H:3 toc:t num:t ^:nil
 #+LaTeX_HEADER: \usepackage{amsmath}
 #+LaTeX_HEADER: \usepackage{graphicx}
+#+LaTeX_HEADER: \setbeamerfont{footnote}{size=\tiny}
 
 * 1. Problem Definition & Objectives
 
 ** Background & Problem Statement
-*** IoT in Healthcare: Wearables and Remote Monitoring
-- Tracking daily movement with wrist sensors helps monitor health in real life without relying on written diaries.
-- *Main Engineering Challenges:*
-  - *High Network Overhead:* Standard HTTP and TCP protocols use too much bandwidth and battery power for small wearable devices.
-  - *Signal Noise:* Raw wrist acceleration data includes high-frequency sensor noise and sudden spikes that hide real body movement.
-  - *Testing Difficulty:* Live human experiments are expensive and hard to repeat under the same network conditions.
+*** CAPTURE-24 Free-Living Experiment & Real-World Motivation
+- Tracking daily movement with wrist sensors helps monitoring health in real life without relying on written diaries.
+- The scripted lab experiments generally fail to capture natural daily movement patterns so far, but the CAPTURE-24 [fn:1] study addressed this by recording 151 participants in daily life (~3,883 hours at 100 Hz) using wrist accelerometers and wearable cameras.
+- Streaming and processing such continuous, real-world wearable telemetry on constrained edge devices raises three engineering challenges:
+  1. *High Network Overhead:* Standard HTTP and TCP protocols consume too much bandwidth and battery power for small wearable nodes.
+  2. *Signal Noise:* Raw free-living wrist acceleration includes high-frequency sensor noise and sudden spikes that mask true body motion.
+  3. *Testing Repeatability:* Running live human trials repeatedly under identical network conditions is costly and impractical.
 
-** Project Scope & Goals
-*** Application Project Objectives (CMP764)
-1. *Real-Time Sensor Replay:* Stream 100 Hz CAPTURE-24 recordings (~P040.csv~) with exact 10 ms timing and fast file seeking.
-2. *Compact Network Packets:* Pack 3-axis acceleration samples into a fixed 36-byte binary message over CoAP ~PUT~.
-3. *Live Edge Filtering:* Clean incoming signals on the server using a 2nd-order Butterworth low-pass filter (~1.0 Hz~ to ~45.0 Hz~ cutoff).
-4. *Live Monitoring & Forwarding:* Display raw and filtered signals in real time (60 FPS) and forward clean data over UDP without blocking.
+[fn:1] CAPTURE-24: A large dataset of wrist-worn activity tracker data collected in the wild for human activity recognition
+
+** Project Work Plan & Scope
+*** Two-Stage Project Work Plan
+- *Stage 1 --- Simulation & Gateway Infrastructure:* Real-time CAPTURE-24 replay on Host PC, CoAP transport, 2nd-order Butterworth filtering on Raspberry Pi gateway, and UDP egress.
+- *Stage 2 --- Downstream Adaptive AI Pipeline:* Receives filtered UDP streams for local activity inference and triggers upper-tier model verification on Host PC when confidence is low.
+
+*** Stage 1 Objectives: Client Side & Gateway (on Server) Side
+- *Client Side (Host PC):*
+  1. *Real-Time Sensor Replay:* Stream 100 Hz CAPTURE-24 recordings with exact 10 ms timing, fast file seeking, and live 60 FPS plotting.
+  2. *Compact Network Packets:* Pack 3-axis acceleration samples into a fixed 36-byte binary message over CoAP ~PUT~.
+- *Gateway on Server Side (Target PC):*
+  3. *Live Edge Filtering:* Clean incoming signals using a 2nd-order Butterworth biquad low-pass filter [fn:2] (~1.0 Hz~ to ~45.0 Hz~ cutoff).
+  4. *Live Monitoring & UDP Egress:* Visualize raw vs. filtered signals in real time and forward clean data over UDP without blocking.
+
+[fn:2] It is one of the best data processing methods for IMU data in human activity recognition (HAR) research area.
 
 * 2. Technical Background & Core Concepts
 
 ** Key Concepts Behind Our Design
 *** Four Core Building Blocks
 - *Free-Living Accelerometry (CAPTURE-24):* Uses real daily-life wrist recordings (100 Hz) instead of short, scripted lab exercises.
-- *Low-Pass Signal Filtering:* Removes high-frequency noise from raw accelerometer data before sending it to downstream AI models.
+- *Biquad Low-Pass Filtering:* Separates slow human body motion from high-frequency sensor noise using a fast, recursive digital filter.
 - *Constrained Application Protocol (CoAP):* Runs over UDP with a compact 4-byte binary header, offering REST-style ~PUT~ requests without TCP overhead.
 - *Trace-Driven Simulation:* Replays recorded sensor files over a real network so we can safely test timing, packet loss, and filter settings.
+
+** Why Low-Pass & Biquad Filtering for Activity Recognition?
+*** What Are Low-Pass and Biquad Filters?
+- *Low-Pass Filter (LPF):* Allows slow signal changes below a cutoff frequency ($f_c$) to pass through while blocking fast oscillations above $f_c$.
+- *Biquad (Bi-Quadratic) Filter:* A 2nd-order Infinite Impulse Response (IIR) digital filter using only two delay states per axis, giving a sharp $-40\text{ dB/decade}$ roll-off with minimal memory and CPU cost.
+
+*** Why It Is One of the Best Choices for HAR
+- *Matches Human Motion Physics:* Daily human movements (walking, sitting, chores, cycling) lie mostly below $10\text{--}15\text{ Hz}$, whereas MEMS sensor jitter and impact spikes sit at higher frequencies.
+- *Maximally Flat Passband (Butterworth):* Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features used by AI classifiers.
+- *Real-Time Edge Efficiency:* Needs only 5 multiplications and 4 additions per sample ($O(1)$ complexity, zero window buffering), making it ideal for resource-limited gateways like Raspberry Pi.
 
 * 3. Requirements & System Architecture
 
 ** Host-Target System Architecture
-*** Overall Deployment Topology (~Host PC~ $\leftrightarrow$ ~Raspberry Pi~)
+*** End-to-End Deployment & Component Separation
+**** Architecture Diagram                                             :BMCOL:
+:PROPERTIES:
+:BEAMER_col: 0.30
+:END:
 #+begin_center
-\includegraphics[width=0.52\textwidth,height=0.68\textheight,keepaspectratio]{system_architecture.png}
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{system_architecture.png}
 #+end_center
 
-** Simulation & Adaptive AI Architecture
-*** Component Interaction & Data Flow
-#+begin_center
-\includegraphics[width=0.55\textwidth,height=0.68\textheight,keepaspectratio]{client_architecture.png}
-#+end_center
+**** Architectural Overview                                         :BMCOL:
+:PROPERTIES:
+:BEAMER_col: 0.60
+:END:
+- *Two-Tier Deployment:* Separates 100 Hz sensor streaming and high-capacity verification on the *Host PC* from real-time CoAP ingestion, Butterworth filtering, and lightweight inference on the *Raspberry Pi* target.
+- *Clear Module & Team Boundary:* Blue blocks represent the C++11 CoAP streaming and DSP gateway pipeline, while yellow blocks represent the downstream adaptive AI and confidence-based verification pipeline.
 
 ** Modular C++11 Repository Structure
 *** Three-Tier Implementation (~CMake~)
@@ -64,33 +91,45 @@
 
 ** Wire Protocol & Edge DSP Filter
 *** 36-Byte Big-Endian Packet Layout (~CAPTURE24_WIRE_SIZE = 36~ B)
-| Offset | Size | Field | Description |
-|--------+------+-------+-------------|
-| ~0..1~ | 2 B | ~COAP_MAGIC~ | ~0x41~ (~'A'~), ~0x35~ (~'5'~) packet header signature |
-| ~2~ | 1 B | ~VERSION~ | ~0x01~ protocol version |
-| ~3~ | 1 B | ~flags~ | ~0x00~ (~FLAG_NONE~) or ~0x01~ (~FLAG_END_OF_STREAM~) |
-| ~4..35~ | 32 B | ~t, x, y, z~ | Four IEEE-754 ~double~ values in Big-Endian |
+| Offset  | Size | Field        | Description                                            |
+|---------+------+--------------+--------------------------------------------------------|
+| ~0..1~  | 2 B  | ~COAP_MAGIC~ | ~0x41~ (~'A'~), ~0x35~ (~'5'~) packet header signature |
+| ~2~     | 1 B  | ~VERSION~    | ~0x01~ protocol version                                |
+| ~3~     | 1 B  | ~flags~      | ~0x00~ (~FLAG_NONE~) or ~0x01~ (~FLAG_END_OF_STREAM~)  |
+| ~4..35~ | 32 B | ~t, x, y, z~ | Four IEEE-754 ~double~ values in Big-Endian            |
 
-*** 2nd-Order Butterworth Low-Pass Filter (~BiquadLowPass3D~)
-- Runs at $f_s = 100\text{ Hz}$ ($Q = 0.7071$) with a live cutoff slider from ~1.0 Hz~ to ~45.0 Hz~ (default ~15.0 Hz~):
+#+begin_center
+\includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{data_format.jpeg}
+#+end_center
+
+*** 2nd-Order Butterworth Biquad LPF (~BiquadLowPass3D~)
+- Processes incoming 100 Hz samples one by one with a live cutoff slider (~1.0 Hz~ to ~45.0 Hz~, default ~15.0 Hz~) and smooth passband ($Q = 0.7071$).
+- Uses a lightweight two-state recursive update:
+  - For each incoming raw sample $x[n]$, the filter calculates the clean output $y[n]$ immediately by combining the current input with two stored memory values
+    ($z_1$ and $z_2$) from the previous step. It then updates those two memory states for the next sample using the filter's fixed weights ($b_0, b_1, b_2$ and $a_1, a_2$). [fn:3]
+    Because it only needs five multiplications and two memory variables per axis, it runs in constant $O(1)$ time with almost zero delay.
   \begin{align*}
   y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \quad z_2[n] = b_2 x[n] - a_2 y[n]
   \end{align*}
-- Seeds $(z_1, z_2)$ with the first sample $(x_0, y_0, z_0)$ to prevent startup ringing.
+- Initializes filter states $(z_1, z_2)$ using the very first sample so there are no startup spikes before AI inference.
+
+[fn:3] $b_0, b_1, b_2$ and $a_1, a_2$ (Filter Coefficients): Precomputed *constants* determined by the sampling rate ($100\text{ Hz}$) and the selected cutoff frequency.
 
 ** Concurrency & Non-Blocking UDP Egress
 *** Thread Separation & Synchronization
-- *Main Thread:* Runs GLFW window events, ImGui controls, and ImPlot rendering at 60 FPS.
+#+begin_center
+\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{threading.jpeg}
+#+end_center
+- *Main Thread:* Runs GLFW window events, ImGui controls, and ImPlot rendering.
 - *Worker Thread:* Executes ~libcoap~ I/O (~coap_io_process~ with 10 ms timeout) and Butterworth filtering.
-- *Safe Data Sharing:* Uses ~std::atomic~ flags for runtime controls (~m_cutoff_hz~, ~m_paused~, ~m_filter_enabled~) and scoped ~std::mutex~ locks for 1,000-sample plot ring buffers.
 
 *** Zero-Stall Downstream Forwarding (~UDPForwarder~)
 - Calls ~connect()~ once on the egress UDP socket (~127.0.0.1:9000~) and sends 36-byte frames using ~MSG_DONTWAIT~ so downstream AI consumers never block packet reception.
 
 * 5. Dataset & Live System Demonstration
 
-** Dataset Structure: CAPTURE-24 (~P040.csv~)
-*** Sample Records from Subject ~P040~ (~100 Hz~ / ~10 ms~ Steps)
+** Dataset Structure: CAPTURE-24
+*** Sample Records from Subject (~100 Hz~ / ~10 ms~ Steps)
 #+begin_center
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{dataset sample.png}
 #+end_center
@@ -103,12 +142,12 @@
 #+end_center
 - Configures target IP (~127.0.0.1~), port (~5683~), CoAP resource (~example_data~), and CSV file selection before streaming.
 
-** Client Interface: Active Streaming (~P040.csv~)
+** Client Interface: Active Streaming
 *** Live 100 Hz Replay & Activity Tracking
 #+begin_center
 \includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-in-op.png}
 #+end_center
-- Streams ~P040.csv~ (~4069~ packets / ~40.69 s~) with ~Pause~, ~+5 min~ / ~+30 min~ seek buttons, and live activity status (~kitchen activity~).
+- Streams (~4069~ packets / ~40.69 s~) with ~Pause~, ~+5 min~ / ~+30 min~ seek buttons, and live activity status (~kitchen activity~).
 
 ** Server Interface: Startup State
 *** ~CAPTURE-24 CoAP Server Monitor~ (Listening Mode)
@@ -139,6 +178,6 @@
 - *Security & Multi-Sensor Scaling:* Future versions will enable ~libcoap~ DTLS encryption and add a ~sensor_id~ byte to support multiple concurrent subjects.
 
 *** Team Contributions & CMP764 Deliverables
-- *Burak Orcun Ozkablan (Simulation & Gateway Infrastructure):* Designed and implemented the complete C++11 pipeline across ~iot-telemetry-common~, ~iot-telemetry-client~, and ~iot-telemetry-server~ (CSV reader, 36-byte binary CoAP codec, ~libcoap~ networking, ~BiquadLowPass3D~ DSP filter, ~ImGui~/~ImPlot~ live dashboards, and non-blocking ~UDPForwarder~).
-- *Salih Kizilisik (AI Component):* Develops the downstream AI pipeline that receives filtered telemetry frames over UDP, executes local edge inference, and performs self-verification against an improved upper-tier model.
-- *Submission Package:* Final PDF report, C++11 source code, ~readme.org~ guide, ~P040.csv and others~ test instructions, and demo video (AI tools used only for slide formatting and text clarity).
+- *Burak Orcun Ozkablan (Stage 1 --- Simulation & Gateway Infrastructure):* Designed and implemented the complete C++11 pipeline across ~iot-telemetry-common~, ~iot-telemetry-client~, and ~iot-telemetry-server~ (CSV reader, 36-byte binary CoAP codec, ~libcoap~ networking, ~BiquadLowPass3D~ DSP filter, ~ImGui~/~ImPlot~ live dashboards, and non-blocking ~UDPForwarder~).
+- *Salih Kizilisik (Stage 2 --- Downstream AI Component):* Develops the AI pipeline that receives filtered telemetry frames over UDP, executes local edge inference, and performs self-verification against an improved upper-tier model.
+- *Submission Package:* Final PDF report, C++11 source code, ~readme.org~ guide, ~P0XXX.csv~ test instructions, and demo video (AI tools used only for slide formatting and text clarity).
