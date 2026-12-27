@@ -1,38 +1,92 @@
+#+TITLE: Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP
+#+AUTHOR: Burak Orçun Özkablan
+#+DATE: \today
+#+OPTIONS: toc:nil num:t ^:{}
+#+LATEX_CLASS_OPTIONS: [a4paper, 11pt]
+#+LATEX_HEADER: \usepackage[a4paper, left=2cm, right=2cm, top=2.5cm, bottom=2.5cm]{geometry}
+#+OPTIONS: ^:nil
+
 * Adaptive Edge AI with Hierarchical Model Verification on a CoAP-Based IoT Gateway
-** CAPTURE-24 Dataset
-- *Dataset address*: https://ora.ox.ac.uk/objects/uuid:99d7c092-d865-4a19-b096-cc16440cd001
-- 151 attendences (99 women, 52 men, greater than 18 years-old, 4 groups - 18-29, 30-37, 38-52, 53+)
-- During 24 hours daily, totally 3883 hours raw data, labelled 2562 hours data
-- Sensor is Axivity AX3 3-axis accelerometer, 100 hz sampling rate, $\pm 8g$ dynamic range
-- Data Format:
-  - Time field in msec
-  - X, Y, Z in g raw data
-  - Annotation
-  
-** Server
-** Client
-*** Planning
-**** Phase 0
-- create execution environment via installing libraries, directory hieararch, and CMake file system
-**** Phase I
-- sensor data generation GUI (spline.h) [DONE]
-- sensor data transmitting over CoAP (libcoap) [DONE]
-- sensor data receiving over CoAP [DONE]
-- add noise onto sensor data generated [DONE]
-**** Phase II
-- cleaning noise on server-side with help of a few algorithms
-  - Kalman, Adaptive low-pass, Savitzky-Golay [DONE]
-  - Band-pass (or high-pass) [NOT]
-**** Phase III
-- add GUI on client side to visualize data generated & transmitted [DONE]
-- add GUI on server side to visualize data received [DONE]
-- add TLS to CoAP communication [NOT]
+The project includes an adaptive edge AI setup built on a Constrained
+Application Protocol (CoAP) gateway running on a Raspberry Pi. A
+client application streams wrist-worn accelerometer data from the
+CAPTURE-24 dataset at 100 Hz over CoAP with real-time
+visualization. The Raspberry Pi gateway receives and visualizes the
+incoming stream, applies Butterworth low-pass filtering (cascaded
+biquad implementation), and forwards the filtered samples over UDP to
+a local AI application. A local AI model makes fast interpretations on
+the device and adapts to new patterns, while a stronger upper- tier AI
+model verifies the local interpretation when needed or during
+evaluation. We detail the end-to-end streaming, filtering, and
+visualization gateway alongside the adaptive local AI model and its
+two-stage verification loop.
 
-*** Create Plot of Input Parameters
-gnuplot -p -e "set terminal qt size 1600,1200 enhanced font 'Arial,12'; set datafile separator ','; set grid xtics ytics ztics mxtics mytics mztics; set mxtics 5; set mytics 5; set mztics 5; set format x '%.3f'; set format y '%.3f'; set format z '%.3f'; set xlabel 'X (m)'; set ylabel 'Y (m)'; set zlabel 'Z (m)'; splot 'spline1.csv' skip 1 using 2:3:4 with lines lw 1.2 lc rgb '#0072B2' title '3D Spline', 'knots1.csv' skip 1 using 2:3:4 with points pt 7 ps 1.2 lc rgb 'red' title 'Waypoints'"
+** References
+1. CAPTURE-24 Article: [[https://arxiv.org/pdf/2402.19229][https://arxiv.org/]] or [[https://www.nature.com/articles/s41597-024-03960-3][https://www.nature.com]]
+2. CAPTURE-24 Dataset: [[https://ora.ox.ac.uk/objects/uuid:99d7c092-d865-4a19-b096-cc16440cd001][https://ora.ox.ac.uk]]
+3. libcoap: https://libcoap.net/
+4. Dear ImGui: https://github.com/ocornut/imgui
+5. ImPlot: https://github.com/epezent/implot
+6. GLFW3: https://github.com/glfw/glfw
+   
+** Client & Gateway Project (Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP)
+*** Project Internals & Dependencies
+The entire project is developed using *C++11* and *CMake* build system
+on *Intel x86_64* architecture and *Debian GNU/Linux 13* operating
+system. The application/test environment might be same with
+development environment, or *Raspberry PI OS* on *RPI 4 board*.
 
-*** Execute CoAP Server
-coap-server-notls -v 7
+A few third parties are included into the project to draw graphical
+user interface, spline, and perform communication between two
+endpoints; *Dear ImGui, ImPlot and libcoap* respectively. Additionally,
+since Dear ImGui does not have embedded backend and window management
+systems, *OpenGL* and *GLFW3* libraries are used for it (These are already
+installed library in a GNU/Linux operating system, for this reason, I
+do not install them externally). Finally, for isolation between data
+transfer operations in both sides and graphical operation, two threads
+are executed for client and server sides, so C++ threading is
+preferred not to depend platform threads directly such as pthread.
 
-*** Listen UDP
-sudo tcpdump -i lo -n udp port 9000
+*** Project Hierarchy
+[[./asset/dir_hier.jpeg]]
+
+*** Build Process
+The project exists from three subproject: client, server and
+common. Each subproject has internal build system and thoroughly
+independent than each others, so any project can be built as an
+individual project either.
+
+The client project has /three functions/: reading CAPTURE-24 csv file,
+driving CoAP communication as transmitter role, and visualizing raw
+CAPTURE-24 samples on a plot. You're free to configure IP, port and
+endpoint data on GUI, and also selecting any CAPTURE-24 csv file from
+dataset. Since size of a single file in CAPTURE-24 dataset is almost 1
+GB, only download link is shared [[https://ora.ox.ac.uk/objects/uuid:99d7c092-d865-4a19-b096-cc16440cd001][here]].
+
+The server project has /four functions/: reading data over CoAP,
+applying bi-quad low-pass filter, visualizing data after denoising,
+and forwarding data over UDP to server-side AI application. Similar to
+client side configuration, the server has configuration feature
+conducted on its GUI such as CoAP configuration, UDP configuration,
+and filtering parameters.
+
+The common project is _*not*_ executable project, it is library
+project and serves several functions for client and server
+projects. There is only codec function implemented within common
+project, other functions are provided by third parties whose
+references are shared under *References* section.
+
+**** How to build project
+- Open terminal/console in root directory, which is shown as Project
+  Root directory under *Project Hierarchy* section.
+  - cmake -G <your generator> -B <your build directory>
+  - /*i.e.* cmake -G "Ninja Multi-Config" -B build/
+  - cmake --build <your build directory> --config <your build option>
+  - /*i.e.* cmake --build build --config Debug --clean-first
+    --parallel/
+
+*** Demo Video
+If video file is under the following path, you may play it via
+hyperlink. Otherwise, it may be played independently.
+
++ [[file:./asset/demo-video.mp4][Demo Video Link]]

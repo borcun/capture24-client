@@ -31,14 +31,14 @@ add_executable(${PROJECT_NAME}
 target_include_directories(${PROJECT_NAME} PUBLIC
   inc/
   ../common/inc
-  ../common/ext/spline/src
+  ../common/ext/libcoap/include
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
   ${implot_SOURCE_DIR}
 )
 
 target_link_directories(${PROJECT_NAME} PUBLIC
-  /usr/lib/x86_64-linux-gnu/
+  ../common/ext/libcoap
   ../common
 )
 
@@ -46,6 +46,6 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
   glfw
   OpenGL::GL
   Threads::Threads
-  coap-3-notls
+  coap-3
   iot-telemetry-common
 )  
