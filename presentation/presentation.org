@@ -1,6 +1,6 @@
 #+TITLE: Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP
 #+SUBTITLE: CMP764: Next Generation IoT Applications --- Fall 2026 Application Project
-#+AUTHOR: Burak Orçun Özkablan (N26140085)
+#+AUTHOR: Burak Orçun Özkablan and Salih Kızılışık
 #+DATE: \today
 #+STARTUP: beamer
 #+LaTeX_CLASS: beamer
@@ -49,23 +49,13 @@
 * 2. Technical Background & Core Concepts
 
 ** Key Concepts Behind Our Design
-*** Four Core Building Blocks
+*** Four Key Concepts
 - *Free-Living Accelerometry (CAPTURE-24):* Uses real daily-life wrist recordings (100 Hz) instead of short, scripted lab exercises.
 - *Biquad Low-Pass Filtering:* Separates slow human body motion from high-frequency sensor noise using a fast, recursive digital filter.
 - *Constrained Application Protocol (CoAP):* Runs over UDP with a compact 4-byte binary header, offering REST-style ~PUT~ requests without TCP overhead.
 - *Trace-Driven Simulation:* Replays recorded sensor files over a real network so we can safely test timing, packet loss, and filter settings.
 
-** Why Low-Pass & Biquad Filtering for Activity Recognition?
-*** What Are Low-Pass and Biquad Filters?
-- *Low-Pass Filter (LPF):* Allows slow signal changes below a cutoff frequency ($f_c$) to pass through while blocking fast oscillations above $f_c$.
-- *Biquad (Bi-Quadratic) Filter:* A 2nd-order Infinite Impulse Response (IIR) digital filter using only two delay states per axis, giving a sharp $-40\text{ dB/decade}$ roll-off with minimal memory and CPU cost.
-  - /A real signal (such as an IMU accelerometer stream) is not a pure tone—it combines low-frequency motion (below $f_c$) with high-frequency sensor and vibration noise (above $f_c$). A 2nd-order Butterworth/
-    /low-pass biquad preserves the low-frequency motion band with minimal passband droop while attenuating above-$f_c$ noise more steeply (-40 dB/decade) than a 1st-order low-pass filter (-20 dB/decade)./
-
-#+begin_center
-\includegraphics[width=\textwidth,height=0.32\textheight,keepaspectratio]{low-pass-vs-biquad.png}
-#+end_center
-
+** Why Low-Pass & Biquad Filtering for Activity Recognition?s
 *** Why Biquad Low-Pass Is One of the Best Choices for HAR
 - *Matches Human Motion Physics:* Daily human movements (walking, sitting, chores, cycling) lie mostly below $10\text{--}15\text{ Hz}$, whereas MEMS sensor jitter and impact spikes sit at higher frequencies.
 - *Maximally Flat Passband (Butterworth):* Preserves true acceleration peaks without passband ripple, protecting time- and frequency-domain features. \cite{saraf2023}
@@ -92,55 +82,11 @@
 
 ** Modular C++11 Repository Structure
 *** Three-Tier Implementation
-- *~iot-telemetry-common~ (Shared Library):*
-  - ~spline_type.h~ and ~spline_sample_codec.cpp~: 36-byte big-endian wire encoder and decoder.
-- *~iot-telemetry-client~ (Host Simulation Component):*
-  - ~Capture24Reader~, ~CoapClient~, and ~ClientVisualizer~ (~GLFW~ + ~OpenGL3~ + ~Dear ImGui~ + ~ImPlot~).
-- *~iot-telemetry-server~ (Target Gateway Component):*
-  - ~CoapServer~, ~BiquadLowPass3D~, ~UDPForwarder~, and ~ServerVisualizer~ (~GLFW~ + ~OpenGL3~ + ~Dear ImGui~ + ~ImPlot~).
-
-*** Class Diagram    
 #+begin_center
 \includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{class_diagram.png}
 #+end_center
 
 * 4. Implementation Details
-
-** Wire Protocol & Edge DSP Filter
-*** 36-Byte Big-Endian Packet Layout (~CAPTURE24_WIRE_SIZE = 36~ B)
-| Offset  | Size | Field        | Description                                            |
-|---------+------+--------------+--------------------------------------------------------|
-| ~0..1~  | 2 B  | ~COAP_MAGIC~ | ~0x41~ (~'A'~), ~0x35~ (~'5'~) packet header signature |
-| ~2~     | 1 B  | ~VERSION~    | ~0x01~ protocol version                                |
-| ~3~     | 1 B  | ~flags~      | ~0x00~ (~FLAG_NONE~) or ~0x01~ (~FLAG_END_OF_STREAM~)  |
-| ~4..35~ | 32 B | ~t, x, y, z~ | Four IEEE-754 ~double~ values in Big-Endian            |
-
-#+begin_center
-\includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{data_format.jpeg}
-#+end_center
-
-*** 2nd-Order Butterworth Biquad LPF (~BiquadLowPass3D~)
-- Processes incoming 100 Hz samples one by one with a live cutoff slider (~1.0 Hz~ to ~45.0 Hz~, default ~15.0 Hz~) and smooth passband ($Q = 0.7071$).
-- Uses a lightweight two-state recursive update:
-  - For each incoming raw sample $x[n]$, the filter calculates the clean output $y[n]$ immediately by combining the current input with two stored memory values
-    ($z_1$ and $z_2$) from the previous step. It then updates those two memory states for the next sample using the filter's fixed weights ($b_0, b_1, b_2$ and $a_1, a_2$). [fn:3]
-    Because it only needs five multiplications and two memory variables per axis, it runs in constant $O(1)$ time with almost zero delay.
-  \begin{align*}
-  y[n] &= b_0 x[n] + z_1[n-1], \quad z_1[n] = b_1 x[n] - a_1 y[n] + z_2[n-1], \quad z_2[n] = b_2 x[n] - a_2 y[n]
-  \end{align*}
-- Initializes filter states $(z_1, z_2)$ using the very first sample so there are no startup spikes before AI inference.
-
-[fn:3] $b_0, b_1, b_2$ and $a_1, a_2$ (Filter Coefficients): Precomputed *constants* determined by the sampling rate ($100\text{ Hz}$) and the selected cutoff frequency.
-
-*** Why Dear ImGui [fn:4] & ImPlot [fn:5] for Real-Time Telemetry?
-- *Minimal Footprint & Easy C++11 Integration:* Compiles directly into our CMake binaries without heavy runtime dependencies, meta-object compilers (like Qt's MOC), or complex event-loop boilerplate.
-- *High-Frequency GPU Rendering (60 FPS):* Immediate-mode rendering redraws UI widgets and 1,000-sample rolling plots directly on OpenGL, keeping CPU overhead low on constrained devices like Raspberry Pi.
-- *Deterministic Thread Decoupling:* UI controls read ~std::atomic~ flags and plot straight from mutex-protected ring buffers—no asynchronous signal/slot queues or dynamic heap allocations per frame.
-- *Built-In Real-Time Plotting (~ImPlot~):* Renders multi-axis accelerometer curves (raw vs. Butterworth-filtered $X, Y, Z$) with instant zooming, panning, and zero-lag updates at 100 Hz streaming rates.
-
-[fn:4] https://github.com/ocornut/imgui
-[fn:5] https://github.com/epezent/implot
-
 ** Concurrency & Non-Blocking UDP Egress
 *** Client Thread Separation & Synchronization
 #+begin_center
@@ -156,9 +102,27 @@
 - *Main Thread:* Runs GLFW window events, ImGui controls, and ImPlot rendering.
 - *Worker Thread:* Executes ~libcoap~ I/O (~coap_io_process~ with 10 ms timeout) and Butterworth filtering.
 
+** Wire Protocol & Edge DSP Filter
+*** 36-Byte Big-Endian Packet Layout (~CAPTURE24_WIRE_SIZE = 36~ B)
+| Offset  | Size | Field        | Description                                            |
+|---------+------+--------------+--------------------------------------------------------|
+| ~0..1~  | 2 B  | ~COAP_MAGIC~ | ~0x41~ (~'A'~), ~0x35~ (~'5'~) packet header signature |
+| ~2~     | 1 B  | ~VERSION~    | ~0x01~ protocol version                                |
+| ~3~     | 1 B  | ~flags~      | ~0x00~ (~FLAG_NONE~) or ~0x01~ (~FLAG_END_OF_STREAM~)  |
+| ~4..35~ | 32 B | ~t, x, y, z~ | Four IEEE-754 ~double~ values in Big-Endian            |
 
-*** Zero-Stall Downstream Forwarding (~UDPForwarder~)
-- Calls ~connect()~ once on the egress UDP socket (~127.0.0.1:9000~) and sends 36-byte frames using ~MSG_DONTWAIT~ so downstream AI consumers never block packet reception.
+#+begin_center
+\includegraphics[width=\textwidth,height=0.60\textheight,keepaspectratio]{data_format.jpeg}
+#+end_center
+
+*** Why Dear ImGui [fn:3] & ImPlot [fn:4] for Real-Time Telemetry?
+- *Minimal Footprint & Easy C++11 Integration:* Compiles directly into our CMake binaries without heavy runtime dependencies, meta-object compilers (like Qt's MOC), or complex event-loop boilerplate.
+- *High-Frequency GPU Rendering (60 FPS):* Immediate-mode rendering redraws UI widgets and 1,000-sample rolling plots directly on OpenGL, keeping CPU overhead low on constrained devices like Raspberry Pi.
+- *Deterministic Thread Decoupling:* UI controls read ~std::atomic~ flags and plot straight from mutex-protected ring buffers—no asynchronous signal/slot queues or dynamic heap allocations per frame.
+- *Built-In Real-Time Plotting (~ImPlot~):* Renders multi-axis accelerometer curves (raw vs. Butterworth-filtered $X, Y, Z$) with instant zooming, panning, and zero-lag updates at 100 Hz streaming rates.
+
+[fn:3] https://github.com/ocornut/imgui
+[fn:4] https://github.com/epezent/implot
 
 * 5. Dataset & Live System Demonstration
 
@@ -169,32 +133,20 @@
 #+end_center
 - Columns: ~time~ (10 ms intervals), ~x, y, z~ acceleration in $g$, and ~annotation~ (~7030 sleeping;MET 0.95~).
 
-** Client Interface: Startup State
-*** ~CAPTURE-24 Live CoAP Stream~ (Initial Ready View)
-#+begin_center
-\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-ui.png}
-#+end_center
-- Configures target IP (~127.0.0.1~), port (~5683~), CoAP resource (~example_data~), and CSV file selection before streaming.
-
 ** Client Interface: Active Streaming
 *** Live 100 Hz Replay & Activity Tracking
 #+begin_center
-\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{client-in-op.png}
+\includegraphics[width=0.90\textwidth,height=0.55\textheight,keepaspectratio]{client-in-op.png}
 #+end_center
+- Configures target IP (~127.0.0.1~), port (~5683~), CoAP resource (~example_data~), and CSV file selection before streaming.
 - Streams (~4069~ packets / ~40.69 s~) with ~Pause~, ~+5 min~ / ~+30 min~ seek buttons, and live activity status (~kitchen activity~).
-
-** Server Interface: Startup State
-*** ~CAPTURE-24 CoAP Server Monitor~ (Listening Mode)
-#+begin_center
-\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-ui.png}
-#+end_center
-- Binds CoAP listener on ~0.0.0.0:5683~ (~[BOUND]~), opens UDP forwarder to ~127.0.0.1:9000~ (~[FORWARDING]~), and initializes the 15.0 Hz Butterworth filter (~[FILTER ACTIVE]~).
 
 ** Server Interface: Active Filtering & Forwarding
 *** Raw vs. 2nd-Order Butterworth LPF (~15.0 Hz~ Cutoff)
 #+begin_center
-\includegraphics[width=0.92\textwidth,height=0.62\textheight,keepaspectratio]{server-in-op.png}
+\includegraphics[width=0.90\textwidth,height=0.55\textheight,keepaspectratio]{server-in-op.png}
 #+end_center
+- Binds CoAP listener on ~0.0.0.0:5683~ (~[BOUND]~), opens UDP forwarder to ~127.0.0.1:9000~ (~[FORWARDING]~), and initializes the 15.0 Hz Butterworth filter (~[FILTER ACTIVE]~).
 - Displays ~3086~ received packets in real time, comparing noisy ~Raw X/Y/Z~ traces against smoothed ~Filtered X/Y/Z~ curves while forwarding clean frames over UDP.
 
 * 6. Evaluation, Limitations & Deliverables
@@ -223,12 +175,9 @@
 - *Salih Kızılışık (Teammate) (Stage 2 --- Downstream AI Component):* Develops
   the AI pipeline that receives filtered telemetry frames over UDP,
   executes local edge inference, and performs self-verification
-  against an improved upper-tier model.
-- *Submission Package:* Final PDF report, C++11 source code (including
-  ~readme.org~ guide, ~CMake~ files), source address for ~P0XXX.csv~
-  files, and demo video [fn:6]
+  against an improved upper-tier model. [fn:5]
 
-[fn:6] AI tools used only for slide formatting and text clarity.
+[fn:5] AI tools used only for slide formatting and text clarity.
 
 * 7. References
 *** References
