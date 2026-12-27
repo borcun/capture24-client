@@ -22,17 +22,13 @@ bool CoapClient::connect(const std::string &server_ip, const uint16_t server_por
     return true;
   }
 
-  coap_startup();
   m_ctx = coap_new_context(nullptr);
-  
   if (m_ctx == nullptr) {
     std::cerr << "Error: Failed to create CoAP context.\n";
-    coap_cleanup();
     return false;
   }
 
   coap_address_t dst;
-
   coap_address_init(&dst);
   dst.addr.sin.sin_family = AF_INET;
   dst.addr.sin.sin_port = htons(server_port);
@@ -44,7 +40,6 @@ bool CoapClient::connect(const std::string &server_ip, const uint16_t server_por
   }
 
   m_session = coap_new_client_session(m_ctx, nullptr, &dst, COAP_PROTO_UDP);
-  
   if (m_session == nullptr) {
     std::cerr << "Error: Failed to create CoAP session.\n";
     disconnect();
@@ -59,18 +54,15 @@ void CoapClient::disconnect() {
     coap_session_release(m_session);
     m_session = nullptr;
   }
-  
+
   if (m_ctx != nullptr) {
     coap_free_context(m_ctx);
     m_ctx = nullptr;
-    coap_cleanup();
   }
-
-  return;
 }
 
 bool CoapClient::send(const Point &point, uint8_t flags) {
-  if (m_session == nullptr) {
+  if (m_session == nullptr || m_ctx == nullptr) {
     std::cerr << "Error: CoapClient is not connected.\n";
     return false;
   }
@@ -108,7 +100,8 @@ bool CoapClient::send(const Point &point, uint8_t flags) {
     return false;
   }
 
-  coap_io_process(m_ctx, m_type == COAP_MESSAGE_CON ? 50 : 0);
-  
+  // Drain pending I/O without blocking
+  coap_io_process(m_ctx, m_type == COAP_MESSAGE_CON ? 50 : COAP_IO_NO_WAIT);
+
   return true;
 }
