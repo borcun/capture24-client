@@ -1,2 +1,0 @@
-- CoAP PUT & GET etc.
-- Butterworth biqual low-pass filtering, cutoff?
