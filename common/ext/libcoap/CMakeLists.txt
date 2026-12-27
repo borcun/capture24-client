@@ -82,7 +82,7 @@ endif()
 option(
   ENABLE_DTLS
   "enable building with DTLS support"
-  ON)
+  OFF)
 set(DTLS_BACKEND
     "default"
     CACHE
