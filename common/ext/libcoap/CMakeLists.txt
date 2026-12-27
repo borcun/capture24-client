@@ -134,7 +134,7 @@ option(
 option(
   ENABLE_TCP
   "enable building with TCP support"
-  ON)
+  OFF)
 option(
   ENABLE_IPV4
   "enable building with IPv4 support"
@@ -142,7 +142,7 @@ option(
 option(
   ENABLE_IPV6
   "enable building with IPv6 support"
-  ON)
+  OFF)
 option(
   ENABLE_AF_UNIX
   "enable building with Unix socket support"
@@ -166,11 +166,11 @@ option(
 option(
   ENABLE_EXAMPLES
   "build also examples"
-  ON)
+  OFF)
 option(
   ENABLE_DOCS
   "build also doxygen documentation"
-  ON)
+  OFF)
 option(
   WARNING_TO_ERROR
   "force all compiler warnings to be errors"
