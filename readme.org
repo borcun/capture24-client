@@ -1,4 +1,5 @@
-#+TITLE: Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP
+#+TITLE: Adaptive Edge AI with Hierarchical Model Verification on a CoAP-Based IoT Gateway
+#+SUBTITLE: Fall Project Report: Client & Gateway Sides
 #+AUTHOR: Burak Orçun Özkablan
 #+DATE: \today
 #+OPTIONS: toc:nil num:t ^:{}
@@ -21,6 +22,13 @@ evaluation. We detail the end-to-end streaming, filtering, and
 visualization gateway alongside the adaptive local AI model and its
 two-stage verification loop.
 
+** Task Allocation
+The project is developed by two teammates: Burak Orçun Özkablan and
+Salih Kızılışık.  While Salih is responsible for developing server
+side AI application, I'm responsible for developing client thoroughly
+and gateway side that runs on server side.
+
+* Client & Gateway: Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP
 ** References
 1. CAPTURE-24 Article: [[https://arxiv.org/pdf/2402.19229][https://arxiv.org/]] or [[https://www.nature.com/articles/s41597-024-03960-3][https://www.nature.com]]
 2. CAPTURE-24 Dataset: [[https://ora.ox.ac.uk/objects/uuid:99d7c092-d865-4a19-b096-cc16440cd001][https://ora.ox.ac.uk]]
@@ -29,12 +37,13 @@ two-stage verification loop.
 5. ImPlot: https://github.com/epezent/implot
 6. GLFW3: https://github.com/glfw/glfw
    
-** Client & Gateway Project (Real-Time Wrist IMU Telemetry & Edge Filtering over CoAP)
+** Introduction
 *** Project Internals & Dependencies
-The entire project is developed using *C++11* and *CMake* build system
-on *Intel x86_64* architecture and *Debian GNU/Linux 13* operating
-system. The application/test environment might be same with
-development environment, or *Raspberry PI OS* on *RPI 4 board*.
+The entire project is developed using *C++11* and *CMake (min. version
+3.20)* build system on *Intel x86_64* architecture and *Debian
+GNU/Linux 13* operating system. The application/test environment might
+be same with development environment, or *Raspberry PI OS* on *RPI 4
+board*.
 
 A few third parties are included into the project to draw graphical
 user interface, spline, and perform communication between two
@@ -48,9 +57,11 @@ are executed for client and server sides, so C++ threading is
 preferred not to depend platform threads directly such as pthread.
 
 *** Project Hierarchy
+#+CAPTION: Project directory hierarchy
+#+ATTR_LATEX: :width 0.7\textwidth
 [[./asset/dir_hier.jpeg]]
 
-*** Build Process
+** Software Architecture
 The project exists from three subproject: client, server and
 common. Each subproject has internal build system and thoroughly
 independent than each others, so any project can be built as an
@@ -74,19 +85,32 @@ The common project is _*not*_ executable project, it is library
 project and serves several functions for client and server
 projects. There is only codec function implemented within common
 project, other functions are provided by third parties whose
-references are shared under *References* section.
+references are shared under [[*References][References]] section.
 
-**** How to build project
-- Open terminal/console in root directory, which is shown as Project
-  Root directory under *Project Hierarchy* section.
-  - cmake -G <your generator> -B <your build directory>
+** Software Build & Installation Instructions
+*** Build Process
+Open terminal/console in root directory, which is shown as Project
+Root directory under [[*Project Hierarchy][Project Hierarchy]] section.
+
+- cmake -G <your generator> -B <your build directory>
   - /*i.e.* cmake -G "Ninja Multi-Config" -B build/
-  - cmake --build <your build directory> --config <your build option>
+- cmake --build <your build directory> --config <your build option>
   - /*i.e.* cmake --build build --config Debug --clean-first
     --parallel/
 
-*** Demo Video
+*** Execution Process
+After build process (if you build it from root directory), there will
+be two executable binary files: iot-telemetry-client and
+iot-telemetry-server. You may execute them one by one, no dependency
+to any order for execution sequence. Since CoAP is constituted on
+UDP, you do not need to open server firstly. After client is opened,
+*/Connect/* button is clicked. Next, Using */Open CSV.../* button, you
+may select a csv file from CAPTURE-24 dataset. The data transmission
+will start between client and server. For details, you may follow
+demo video.
+
+** Demonstration
 If video file is under the following path, you may play it via
-hyperlink. Otherwise, it may be played independently.
+hyperlink. Otherwise, *demo-video.mp4* file under _*asset*_ directory may be played.
 
 + [[file:./asset/demo-video.mp4][Demo Video Link]]
