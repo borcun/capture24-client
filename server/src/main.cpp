@@ -1,10 +1,10 @@
 #include <cstring>
 #include <iostream>
 #include <thread>
-#include <coap3/coap.h>
 #include "biquad_low_pass.h"
 #include "server_visualizer.h"
 #include "udp_forwarder.h"
+#include "coap_server.h"
 
 struct ServerContext {
    ServerVisualizer &ui;
@@ -56,7 +56,7 @@ static void onEndpointPut(coap_resource_t *resource,
       Point raw {};
       uint8_t flags = FLAG_NONE;
       
-      if (decode(data, len, raw, flags)) {
+      if (0 == decode(data, len, raw, flags)) {
          uint8_t out_buf[64];
          
          if (flags & FLAG_END_OF_STREAM) {

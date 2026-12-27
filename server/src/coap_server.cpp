@@ -139,7 +139,7 @@ void CoapServer::handlePut(const coap_pdu_t *request, coap_pdu_t *response) {
   Point point;
   uint8_t flags = 0U;
   
-  if (!decode(data, len, point, flags)) {
+  if (0 != decode(data, len, point, flags)) {
     coap_pdu_set_code(response, COAP_RESPONSE_CODE_BAD_REQUEST);
     return;
   }

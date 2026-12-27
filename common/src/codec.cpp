@@ -1,6 +1,5 @@
 #include "codec.h"
 #include <cstring>
-#include <iostream>
 
 /// @attention use big endian for codec functions
 
@@ -34,7 +33,6 @@ int encode(const Point &point, uint8_t *buf, const uint8_t flags) {
   memset(buf, 0x00, CAPTURE24_WIRE_SIZE);
 
   if (nullptr == buf) {
-     std::cerr << "could not encode point into null buffer" << std::endl;
      return -1;
   }
 
@@ -51,15 +49,13 @@ int encode(const Point &point, uint8_t *buf, const uint8_t flags) {
   return CAPTURE24_WIRE_SIZE;
 }
 
-bool decode(const uint8_t *buf, const uint8_t buf_len, Point &point, uint8_t &flags) {
+int decode(const uint8_t *buf, const uint8_t buf_len, Point &point, uint8_t &flags) {
   if (buf == nullptr || buf_len != CAPTURE24_WIRE_SIZE) {
-    std::cerr << "could not decode buffer: expected " << CAPTURE24_WIRE_SIZE << " bytes.\n";
-    return false;
+    return -1;
   }
 
   if (buf[0] != COAP_MAGIC_0 || buf[1] != COAP_MAGIC_1 || buf[2] != COAP_PROTOCOL_VERSION) {
-      std::cerr << "could not decode buffer: invalid header or version.\n";
-      return false;
+      return -2;
   }
 
   flags = buf[3];
@@ -68,5 +64,5 @@ bool decode(const uint8_t *buf, const uint8_t buf_len, Point &point, uint8_t &fl
   point.y = readDoubleBE(&buf[20]);
   point.z = readDoubleBE(&buf[28]);
 
-  return true;
+  return 0;
 }

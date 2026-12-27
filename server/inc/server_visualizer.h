@@ -5,7 +5,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include "spline_type.h"
+#include "types.h"
 
 struct GLFWwindow;
 

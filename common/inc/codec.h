@@ -1,27 +1,6 @@
 #pragma once
 
-#include <cstdint>
-
-enum Flags {
-  FLAG_NONE = 0x00,
-  FLAG_END_OF_STREAM = 0x01
-};
-
-// 4B header + 4 * 8B doubles
-static uint8_t const CAPTURE24_WIRE_SIZE = 36U;
-// user-defined CoAP protocol version
-static uint8_t const COAP_PROTOCOL_VERSION = 0x01;
-// we sign CoAP packages with a few magic number to recognize package easily
-static uint8_t const COAP_MAGIC_0 = 0x41;  // 'A'
-static uint8_t const COAP_MAGIC_1 = 0x35;  // '5'
-
-/// Capture24 point into single spline that refers to instant IMU data
-struct Point {
-  double t; // time
-  double x; // x point
-  double y; // y point
-  double z; // z point
-};
+#include "types.h"
 
 /// @brief function that encodes point into buffer with flag information
 /// @param [in] point - input point
@@ -34,5 +13,5 @@ int encode(const Point &point, uint8_t *buf, const uint8_t flags);
 /// @param [in] buf_len - length of buffer
 /// @param [out] point - output point
 /// @param [out] flags - flag into serialize buffer
-/// @return size of buffer (namely SPLINE_WIRE_SIZE)
-bool decode(const uint8_t *buf, const uint8_t buf_len, Point &point, uint8_t &flags);
+/// @return 0 if decoding is succeed, otherwise negative number
+int decode(const uint8_t *buf, const uint8_t buf_len, Point &point, uint8_t &flags);

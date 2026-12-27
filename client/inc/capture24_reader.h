@@ -1,7 +1,7 @@
 #pragma once
 
 #include <string>
-#include "spline_type.h"
+#include "types.h"
 
 /// file buffer size for buffering huge file (namely csv file of dataset)
 #define CAPTURE24_FILE_BUFFER_SIZE (1024U * 1024U)

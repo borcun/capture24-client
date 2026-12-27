@@ -2,7 +2,7 @@
 
 #include <string>
 #include <coap3/coap.h>
-#include "spline_type.h"
+#include "codec.h"
 
 class CoapServer {
  public:

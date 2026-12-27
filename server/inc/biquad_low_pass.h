@@ -1,6 +1,6 @@
 #pragma once
 
-#include "spline_type.h"
+#include "types.h"
 
 // pi definition
 #define BLP_PI_VAL (3.14159265358979323846)
